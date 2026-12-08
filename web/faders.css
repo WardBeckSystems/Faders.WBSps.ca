@@ -41,7 +41,7 @@
 /* The M470A's wink keys, from the photograph (user, 2026-12-07: "these wink buttons need an overhaul to be more glassy
    and winky"): a tall cap of smoked glass in a black body, its front skirt showing under it, a bright edge along the
    top and the glare across the glass; under the glass the lens in a thin black frame, two shutter blades meeting at
-   a slit. Pressed on, the blades blink apart (open, half shut, open: the wink) and the lamp shows through the glass. */
+   a slit. Pressed on, the blades blink apart left and right (open, half shut, open: the wink) and the lamp shows through the glass. */
 .mf-wink { --mf-lamp: radial-gradient(ellipse at 50% 40%, #fbfdc8, #d9df72 40%, #b8bf4b 70%, #8a9132); --mf-glow: rgba(217, 223, 114, 0.55);
   position: relative; width: 24px; height: 30px; padding: 0; cursor: pointer; border-radius: 2.5px;
   border: 1px solid #050404;
@@ -51,33 +51,33 @@
 /* the lens: the lamp, under the blades */
 .mf-lens { position: absolute; inset: 2px 2px 3px; border-radius: 1px; overflow: hidden; background: var(--mf-lamp); filter: brightness(0.3) saturate(0.5);
   box-shadow: inset 0 0 0 1px #0a0908; transition: filter 0.18s ease; }
-.mf-lens::before, .mf-lens::after { content: ''; position: absolute; left: 0; right: 0; height: 51%;
-  background: linear-gradient(180deg, rgba(92, 85, 77, 0.95) 0, rgba(46, 42, 38, 0.96) 22%, rgba(28, 25, 23, 0.97) 80%, rgba(18, 16, 14, 0.98));
+.mf-lens::before, .mf-lens::after { content: ''; position: absolute; top: 0; bottom: 0; width: 51%;
+  background: linear-gradient(90deg, rgba(92, 85, 77, 0.95) 0, rgba(46, 42, 38, 0.96) 22%, rgba(28, 25, 23, 0.97) 80%, rgba(18, 16, 14, 0.98));
   transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
-.mf-lens::before { top: 0; box-shadow: 0 1px 0 #050404; }
-.mf-lens::after { bottom: 0; box-shadow: 0 -1px 0 #050404; }
+.mf-lens::before { left: 0; box-shadow: 1px 0 0 #050404; }
+.mf-lens::after { right: 0; background: linear-gradient(270deg, rgba(92, 85, 77, 0.95) 0, rgba(46, 42, 38, 0.96) 22%, rgba(28, 25, 23, 0.97) 80%, rgba(18, 16, 14, 0.98)); box-shadow: -1px 0 0 #050404; }
 /* the glass over it all: glare across the top left, a specular glint, darker at the foot */
 .mf-wink::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background: radial-gradient(ellipse 30% 12% at 50% 9%, rgba(255, 250, 240, 0.55), transparent 70%),
     linear-gradient(155deg, rgba(255, 255, 255, 0.26) 0, rgba(255, 255, 255, 0.07) 32%, transparent 46%),
     linear-gradient(180deg, transparent 72%, rgba(0, 0, 0, 0.3)); }
 .mf-wink:not(.lit):not(:disabled):hover .mf-lens { filter: brightness(0.55) saturate(0.7); }
-.mf-wink:not(.lit):not(:disabled):hover .mf-lens::before { transform: translateY(-24%); }
-.mf-wink:not(.lit):not(:disabled):hover .mf-lens::after { transform: translateY(24%); }
-.mf-wink.lit { transform: translateY(1px);
+.mf-wink:not(.lit):not(:disabled):hover .mf-lens::before { transform: translateX(-24%); }
+.mf-wink:not(.lit):not(:disabled):hover .mf-lens::after { transform: translateX(24%); }
+.mf-wink.lit { transform: translateX(1px);
   box-shadow: 0 2px 0 -0.5px #0b0a09, 0 2px 0 0.5px #000, 0 3px 4px rgba(0, 0, 0, 0.7), 0 0 9px var(--mf-glow), inset 0 1px 0 rgba(214, 205, 192, 0.7); }
 .mf-wink.lit .mf-lens { filter: none; box-shadow: inset 0 0 0 1px #0a0908, inset 0 0 6px rgba(255, 255, 255, 0.45); }
-.mf-wink.lit .mf-lens::before { transform: translateY(-104%); }
-.mf-wink.lit .mf-lens::after { transform: translateY(104%); }
+.mf-wink.lit .mf-lens::before { transform: translateX(-104%); }
+.mf-wink.lit .mf-lens::after { transform: translateX(104%); }
 /* the wink as it is pressed (index.ts winked; --wink-t carries it on through a re-draw) */
 .mf-wink-now .mf-lens::before { animation: mfWinkTop 0.5s cubic-bezier(0.3, 0.8, 0.3, 1) var(--wink-t, 0ms) both; }
 .mf-wink-now .mf-lens::after { animation: mfWinkBot 0.5s cubic-bezier(0.3, 0.8, 0.3, 1) var(--wink-t, 0ms) both; }
 .mf-wink-now:not(.lit) .mf-lens::before { animation-name: mfShutTop; }
 .mf-wink-now:not(.lit) .mf-lens::after { animation-name: mfShutBot; }
-@keyframes mfWinkTop { 0% { transform: none; } 35% { transform: translateY(-110%); } 55% { transform: translateY(-45%); } 100% { transform: translateY(-104%); } }
-@keyframes mfWinkBot { 0% { transform: none; } 35% { transform: translateY(110%); } 55% { transform: translateY(45%); } 100% { transform: translateY(104%); } }
-@keyframes mfShutTop { 0% { transform: translateY(-104%); } 45% { transform: translateY(6%); } 70% { transform: translateY(-14%); } 100% { transform: none; } }
-@keyframes mfShutBot { 0% { transform: translateY(104%); } 45% { transform: translateY(-6%); } 70% { transform: translateY(14%); } 100% { transform: none; } }
+@keyframes mfWinkTop { 0% { transform: none; } 35% { transform: translateX(-110%); } 55% { transform: translateX(-45%); } 100% { transform: translateX(-104%); } }
+@keyframes mfWinkBot { 0% { transform: none; } 35% { transform: translateX(110%); } 55% { transform: translateX(45%); } 100% { transform: translateX(104%); } }
+@keyframes mfShutTop { 0% { transform: translateX(-104%); } 45% { transform: translateX(6%); } 70% { transform: translateX(-14%); } 100% { transform: none; } }
+@keyframes mfShutBot { 0% { transform: translateX(104%); } 45% { transform: translateX(-6%); } 70% { transform: translateX(14%); } 100% { transform: none; } }
 .mf-wink:not(:disabled):active { transform: translateY(2px); box-shadow: 0 1px 0 #000, 0 2px 3px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(214, 205, 192, 0.5); }
 .mf-wink:disabled { cursor: default; }
 .mf-foot-keys > .mf-key { width: 30px; height: 30px; }
