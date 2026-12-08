@@ -50,13 +50,23 @@ const key = (attrs: string, lit: boolean, colour: string, label: string, title: 
 /** The channel's meter: a bar per channel (stereo two), lit from the TAP's levels (index.ts [data-mf-bar]). */
 const barsOf = (c: FaderCh) => (c.stereo ? [0, 1] : [0]).map((i) => `<i class="mf-bar" data-mf-bar="${i}"><i></i></i>`).join('');
 
+/** CH ON: beside the knob on the fader page, at the bottom right on the ROUTE page */
+const chOn = (c: FaderCh) => `<button type="button" class="wr-chon${c.on ? ' lit' : ''}" data-mf-key="on" aria-pressed="${c.on}" title="CH ON"${faders.online ? '' : ' disabled'}><span>CH ON</span></button>`;
+
 function faderPage(c: FaderCh): string {
   const bars = barsOf(c);
   return `<div class="mf-page mf-fader-page">
     ${pick(c)}
+    <!-- CH ON to the left of the BAL / PAN knob, the knob still centred (user, 2026-12-08: "CH ON should be beside to
+         the left of the BAL knob on the 470F") -->
+    <div class="mf-pan-row">
+    ${chOn(c)}
+    <div class="mf-pan-col">
     <div class="wr-pan mf-pan" style="--rot:${c.pan * 135}deg">${ELMA_KNOB}
       <input type="range" class="wr-mix-pan" data-mf="pan" min="-1" max="1" step="0.05" value="${c.pan}" aria-label="${esc(`${c.ch} ${c.stereo ? 'balance' : 'pan'}`)}" title="${c.stereo ? 'BALANCE' : 'PAN'} (double-click: centre)"${faders.online ? '' : ' disabled'}></div>
     <span class="mf-lbl">${c.stereo ? 'BAL' : 'PAN'}</span>
+    </div>
+    </div>
     <div class="mf-fm">
       <div class="pgf mf-pg" style="--pos:${pgPos(c.level_db)}">${MF_SCALE}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
         <input type="range" class="pgf-range" data-mf="lvl" min="0" max="1" step="0.001" value="${pgPos(c.level_db).toFixed(3)}" aria-label="${esc(`${c.ch} level`)}" title="${esc(`Level ${dB(c.level_db, FADER_OFF)} (bottom = off; double-click: 0 dB, the top)`)}"${faders.online ? '' : ' disabled'}></div>
@@ -134,8 +144,9 @@ export function m470fHtml(n: number, route: boolean): string {
       <!-- SOLO bottom left, CH ON bottom right (user, 2026-12-06: "the other side of the CH ON should be SOLO") -->
       ${key('data-mf-key="solo"', !!c.solo, 'amber', 'SOLO', 'SOLO: while any channel is soloed, the masters and subs carry only the soloed ones')}
       <button type="button" class="mf-turn" data-mf-key="page" title="${route ? 'FADER page' : 'ROUTE page: MASTER, SUB, AUX'}">${route ? 'FADER' : 'ROUTE'}</button>
-      <!-- CH ON at the bottom right, on both pages (user, 2026-12-06: "the CH on should be on the bottom right") -->
-      <button type="button" class="wr-chon${c.on ? ' lit' : ''}" data-mf-key="on" aria-pressed="${c.on}" title="CH ON"${faders.online ? '' : ' disabled'}><span>CH ON</span></button>
+      <!-- CH ON at the bottom right on the ROUTE page (user, 2026-12-06: "the CH on should be on the bottom right");
+           on the fader page it is beside the knob -->
+      ${route ? chOn(c) : '<i class="mf-key-gap" aria-hidden="true"></i>'}
     </div>
     <div class="wbs-mod-does">${route ? 'ROUTER' : 'FADER'}</div>
   </section>`;
