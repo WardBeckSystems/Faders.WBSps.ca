@@ -1,6 +1,6 @@
 /*! Copyright (c) 2016 Tony Kuzub. All rights reserved. Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). Distribution and reuse, in part or in any form, is strictly frowned upon; usage and permissions: 1@like.audio */
 /**
- * The FADERS rack's client: the TAP does the mixing (apps/faders, /api/faders). Ten M470F fader modules, 1-8 mono,
+ * The FADERS rack's client: the TAP does the mixing (Faders.WBSps.ca/rust, /api/faders). Ten M470F fader modules, 1-8 mono,
  * 9-12 stereo (ST 11, ST 12: user, 2026-12-06 "and ST 11 and ST12"); each a fader, pan and CH ON onto MASTER 1 / 2, the six SUB buses (paired 1/2, 3/4, 5/6, the pan between)
  * and the four AUX sends (pre or post the fader). The TAP transmits MASTER, SUB 1-6 and AUX 1-4 as three flows.
  *
@@ -35,7 +35,7 @@ export const FADER_OFF = -80, FADER_MAX = 0, AUX_OFF = -60, AUX_MAX = 10;
 /**
  * The P&G fader's taper (user, 2026-12-07: "0 at the top", the photograph of the console's fader): 0 at the top, then
  * attenuation 5 10 15 20 30 40 50 60 70 down to ∞ (off, FADER_OFF), each mark where the photograph's scale has it
- * (0 = bottom of travel, 1 = top). Ward-Beck Audio Tap apps/faders FADER_RANGE is the same −80 … 0.
+ * (0 = bottom of travel, 1 = top). Ward-Beck Audio Tap Faders.WBSps.ca/rust FADER_RANGE is the same −80 … 0.
  */
 export const FADER_TAPER: [number, number][] = [
   [0, 1], [-5, 0.8784], [-10, 0.7621], [-15, 0.6315], [-20, 0.517], [-30, 0.3918], [-40, 0.2683], [-50, 0.1556],
