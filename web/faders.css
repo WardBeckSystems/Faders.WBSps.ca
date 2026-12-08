@@ -1,0 +1,105 @@
+/*! Copyright (c) 2016 Tony Kuzub. All rights reserved. Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). Distribution and reuse, in part or in any form, is strictly frowned upon; usage and permissions: 1@like.audio */
+/* FADERS rack (Faders.WBSps.ca): M470F fader modules, two pages each (M470F.ts). The fader, its cap, the Elma knobs and
+   CH ON are the AMS-81's (WebRouter/src/web-router.css); laid out here at the module's drawn size. */
+.mf-mod { align-items: stretch; }
+.mf-page { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.mf-lbl { font: 800 0.6rem/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing: 0.04em; color: var(--wbs-ink, #e6eaee); text-align: center; }
+.mf-pick { width: 100%; }
+.mf-pan { width: 40px; height: 40px; }
+.mf-pan .wr-elma { width: 40px; height: 40px; }
+.mf-fm { flex: 1 1 auto; min-height: 0; display: flex; align-items: stretch; justify-content: center; gap: 6px; }
+.mf-fm { position: relative; width: 100%; }
+/* the fader: the shared P&G fader (css/components/pg-fader.css), its scale on the left, the meter bars on the right */
+.mf-pg { position: absolute; inset: 0; }
+.mf-bars { position: absolute; top: 0; bottom: 0; left: calc(50% + 26px); display: flex; gap: 3px; }
+.mf-bar { --lvl: 0; position: relative; display: block; width: 7px; background: #08090b; border-radius: 2px; overflow: hidden; box-shadow: inset 0 0 0 1px #000; }
+.mf-bar > i { position: absolute; left: 1px; right: 1px; bottom: 1px; height: calc((100% - 2px) * var(--lvl)); background: linear-gradient(0deg, #12a84e 0%, #12a84e 70%, #d99b00 85%, #d41e08 100%); background-size: 100% calc(100% / max(var(--lvl), 0.001)); background-position: bottom; border-radius: 1px; }
+.mf-mod .wr-chon { flex: none; }
+.mf-foot-keys { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 6px; padding: 0 2px; }
+.mf-turn { flex: none; padding: 3px 10px; border: 1px solid #000; border-radius: 3px; background: linear-gradient(180deg, #3a3f44, #24282c); color: #e6eaee; font: 800 0.55rem/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing: 0.08em; cursor: pointer; box-shadow: 0 2px 0 #0c0e10; }
+.mf-turn:active { transform: translateY(1px); box-shadow: 0 1px 0 #0c0e10; }
+.mf-route .mf-turn { background: linear-gradient(180deg, #f4902c, #c86f18); color: #1e1e1e; }
+/* the ROUTE page: M1 · M2, SUB 1 … 6 in pairs of keys, the four AUX sends */
+.mf-keys { display: grid; gap: 6px; justify-content: center; }
+.mf-keys2 { grid-template-columns: repeat(2, 34px); }
+.mf-keys3 { grid-template-columns: repeat(2, 34px); }
+.mf-key { width: 34px; height: 24px; padding: 0; cursor: pointer; display: grid; place-items: center; }
+.mf-key b { font: 800 0.55rem/1 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #c9cdd1; }
+.mf-key.lit b { color: #1e1e1e; }
+.mf-key:disabled { cursor: default; }
+/* the four AUX sends two by two, AUX 4 · 3 over AUX 2 · 1, so the M470R fits a short rack */
+.mf-auxes { flex: 1 1 auto; display: grid; grid-template-columns: repeat(2, auto); align-content: space-evenly; justify-content: center; gap: 6px 8px; width: 100%; min-height: 0; }
+.mf-aux { display: grid; grid-template-columns: 26px 32px; grid-template-rows: 16px 16px auto; gap: 2px 4px; align-items: center; justify-content: center; }
+.mf-aux .mf-key { grid-column: 1; width: 26px; height: 16px; }
+.mf-aux .mf-key b { font-size: 0.48rem; }
+.mf-aux .mf-auxknob { grid-row: 1 / span 2; grid-column: 2; width: 32px; height: 32px; }
+.mf-aux .mf-auxknob .wr-elma { width: 32px; height: 32px; }
+.mf-aux .mf-lbl { grid-row: 3; grid-column: 1 / span 2; }
+.mf-winks { display: grid; grid-template-columns: 14px 24px 24px 14px; gap: 5px 4px; justify-content: center; align-items: center; }
+.mf-subs { margin-top: 6px; }
+.mf-silk { font: 800 0.55rem/1 'Helvetica Neue', Helvetica, Arial, sans-serif; color: var(--wbs-ink, #e6eaee); text-align: center; }
+/* The M470A's wink keys, from the photograph (user, 2026-12-07: "these wink buttons need an overhaul to be more glassy
+   and winky"): a tall cap of smoked glass in a black body, its front skirt showing under it, a bright edge along the
+   top and the glare across the glass; under the glass the lens in a thin black frame, two shutter blades meeting at
+   a slit. Pressed on, the blades blink apart (open, half shut, open: the wink) and the lamp shows through the glass. */
+.mf-wink { --mf-lamp: radial-gradient(ellipse at 50% 40%, #fbfdc8, #d9df72 40%, #b8bf4b 70%, #8a9132); --mf-glow: rgba(217, 223, 114, 0.55);
+  position: relative; width: 24px; height: 30px; padding: 0; cursor: pointer; border-radius: 2.5px;
+  border: 1px solid #050404;
+  background: linear-gradient(180deg, #4a443d 0, #2e2a26 10%, #1c1917 55%, #12100e 100%);
+  box-shadow: 0 3px 0 -0.5px #0b0a09, 0 3px 0 0.5px #000, 0 5px 5px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(214, 205, 192, 0.7), inset 1px 0 0 rgba(255, 255, 255, 0.06);
+  transition: transform 0.12s cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 0.12s ease; }
+/* the lens: the lamp, under the blades */
+.mf-lens { position: absolute; inset: 2px 2px 3px; border-radius: 1px; overflow: hidden; background: var(--mf-lamp); filter: brightness(0.3) saturate(0.5);
+  box-shadow: inset 0 0 0 1px #0a0908; transition: filter 0.18s ease; }
+.mf-lens::before, .mf-lens::after { content: ''; position: absolute; left: 0; right: 0; height: 51%;
+  background: linear-gradient(180deg, rgba(92, 85, 77, 0.95) 0, rgba(46, 42, 38, 0.96) 22%, rgba(28, 25, 23, 0.97) 80%, rgba(18, 16, 14, 0.98));
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.mf-lens::before { top: 0; box-shadow: 0 1px 0 #050404; }
+.mf-lens::after { bottom: 0; box-shadow: 0 -1px 0 #050404; }
+/* the glass over it all: glare across the top left, a specular glint, darker at the foot */
+.mf-wink::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(ellipse 30% 12% at 50% 9%, rgba(255, 250, 240, 0.55), transparent 70%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.26) 0, rgba(255, 255, 255, 0.07) 32%, transparent 46%),
+    linear-gradient(180deg, transparent 72%, rgba(0, 0, 0, 0.3)); }
+.mf-wink:not(.lit):not(:disabled):hover .mf-lens { filter: brightness(0.55) saturate(0.7); }
+.mf-wink:not(.lit):not(:disabled):hover .mf-lens::before { transform: translateY(-24%); }
+.mf-wink:not(.lit):not(:disabled):hover .mf-lens::after { transform: translateY(24%); }
+.mf-wink.lit { transform: translateY(1px);
+  box-shadow: 0 2px 0 -0.5px #0b0a09, 0 2px 0 0.5px #000, 0 3px 4px rgba(0, 0, 0, 0.7), 0 0 9px var(--mf-glow), inset 0 1px 0 rgba(214, 205, 192, 0.7); }
+.mf-wink.lit .mf-lens { filter: none; box-shadow: inset 0 0 0 1px #0a0908, inset 0 0 6px rgba(255, 255, 255, 0.45); }
+.mf-wink.lit .mf-lens::before { transform: translateY(-104%); }
+.mf-wink.lit .mf-lens::after { transform: translateY(104%); }
+/* the wink as it is pressed (index.ts winked; --wink-t carries it on through a re-draw) */
+.mf-wink-now .mf-lens::before { animation: mfWinkTop 0.5s cubic-bezier(0.3, 0.8, 0.3, 1) var(--wink-t, 0ms) both; }
+.mf-wink-now .mf-lens::after { animation: mfWinkBot 0.5s cubic-bezier(0.3, 0.8, 0.3, 1) var(--wink-t, 0ms) both; }
+.mf-wink-now:not(.lit) .mf-lens::before { animation-name: mfShutTop; }
+.mf-wink-now:not(.lit) .mf-lens::after { animation-name: mfShutBot; }
+@keyframes mfWinkTop { 0% { transform: none; } 35% { transform: translateY(-110%); } 55% { transform: translateY(-45%); } 100% { transform: translateY(-104%); } }
+@keyframes mfWinkBot { 0% { transform: none; } 35% { transform: translateY(110%); } 55% { transform: translateY(45%); } 100% { transform: translateY(104%); } }
+@keyframes mfShutTop { 0% { transform: translateY(-104%); } 45% { transform: translateY(6%); } 70% { transform: translateY(-14%); } 100% { transform: none; } }
+@keyframes mfShutBot { 0% { transform: translateY(104%); } 45% { transform: translateY(-6%); } 70% { transform: translateY(14%); } 100% { transform: none; } }
+.mf-wink:not(:disabled):active { transform: translateY(2px); box-shadow: 0 1px 0 #000, 0 2px 3px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(214, 205, 192, 0.5); }
+.mf-wink:disabled { cursor: default; }
+.mf-foot-keys > .mf-key { width: 30px; height: 30px; }
+.mf-name { flex: none; width: 98%; height: 34px; margin: 5px auto 0; font-size: 12px; display: flex; align-items: center; justify-content: center; } /* the tape itself: masking-tape.css; two lines */
+.mf-sens { display: flex; flex-direction: column; align-items: center; gap: 1px; margin-top: 4px; }
+.mf-sens .mf-auxknob { width: 34px; height: 34px; }
+.mf-sens .mf-auxknob .wr-elma { width: 34px; height: 34px; }
+/* M1 red, M2 green (user, 2026-12-06: "M1 IS red"; 2026-12-07: "m2 is green"), the SUBs yellow */
+.mf-wink.mf-wink-red { --mf-lamp: radial-gradient(ellipse at 50% 40%, #ffd2c2, #ef4444 45%, #b42318 75%, #6f140c); --mf-glow: rgba(239, 68, 68, 0.55); }
+.mf-wink.mf-wink-green { --mf-lamp: radial-gradient(ellipse at 50% 40%, #d4ffd9, #34d066 45%, #15803d 75%, #0b4a22); --mf-glow: rgba(34, 197, 94, 0.55); }
+/* The M470R's microphone (mic-panel.ts): hold its model number; the mic drawn in silk screen with its pattern over
+   it (MIC, 5 units), MAKER · MODEL · TYPE · PATTERN on dot-matrix screens (SET, 4 units) */
+.mf-route > .wbs-mod-top > span:last-child { cursor: pointer; border-radius: 2px; transition: box-shadow 0.6s linear; }
+.mf-route > .wbs-mod-top > span:last-child.ir-holding { box-shadow: inset 0 -2px 0 var(--wbs-legend, #ea580c), 0 0 8px var(--wbs-legend, #ea580c); }
+.mic-draw { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; color: #f4f7f2; }
+.mic-draw > svg { width: 100%; height: 100%; max-height: 100%; }
+.mic-none { font: 800 0.9rem 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing: 0.08em; opacity: 0.7; text-align: center; }
+.mic-rings { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; align-content: space-evenly; gap: 10px 12px; }
+.mic-rings > .wbs-mod-grp[data-title]::before { height: auto; font-size: 0.72rem; line-height: 1.2; }
+.mic-rings .dm-step .dm-step-scr, .mic-rings .dm-step .dm-step-keys { max-width: none; }
+.mic-ro .dm-step-scr { cursor: default; }
+.mic-close { align-self: flex-end; width: auto; padding: 0 12px; }
+/* the live gooseneck (gooseneck.ts): the board is its desk; drag the neck, it sags back slowly */
+.mic-gooseneck { touch-action: none; user-select: none; cursor: grab; }
+.mic-gooseneck:active { cursor: grabbing; }
