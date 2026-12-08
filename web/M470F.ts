@@ -14,7 +14,7 @@
  */
 
 import { ELMA_KNOB } from '../../WebRouter/src/ams81';
-import { PG_CAP } from '../../src/modules/pg-fader';
+import { PG_CAP, pgCapAttr } from '../../src/modules/pg-fader';
 import { racks } from '../../src/audio/engine/racks';
 import { maskingTape, tapeStore } from '../../src/modules/masking-tape';
 import { faders, OWN, FADER_OFF, faderPos, AUX_OFF, AUX_MAX, type FaderCh, SUBS, SENS_MIN, SENS_MAX } from './faders';
@@ -125,7 +125,7 @@ export function m470fHtml(n: number, route: boolean): string {
   return `<section class="wbs-mod mf-mod${route ? ' mf-route' : ''}${faders.online ? '' : ' ir-idle'}" data-mf-mod="${n}" aria-label="${esc(`${route ? 'M470R router' : 'M470F fader'} ${name}`)}">
     <!-- M470F the fader, M470R its routing page (user, 2026-12-06: "M470F … f Fader", "then the M470R") -->
     <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${route ? 'M470R' : 'M470F'}</span></div>
-    ${route ? routePage(c) : faderPage(c)}
+    ${route ? routePage(c) : faderPage(c).replace('class="pgf mf-pg"', `class="pgf mf-pg"${pgCapAttr(names.col[String(n)])}`)}
     <!-- the channel's name, the user's to give (user, 2026-12-06: "yellow channel name here"; 2026-12-07: "this yellow
          should be a masking tape"; "two lines and a bit wider"): written, coloured or drawn on (src/modules/masking-tape.ts);
          no FLT / COMP keys above it (user, 2026-12-07: "get rid of filter and compresor") -->
