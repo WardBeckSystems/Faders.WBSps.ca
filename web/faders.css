@@ -103,3 +103,6 @@
 /* the live gooseneck (gooseneck.ts): the board is its desk; drag the neck, it sags back slowly */
 .mic-gooseneck { touch-action: none; user-select: none; cursor: grab; }
 .mic-gooseneck:active { cursor: grabbing; }
+/* the M470R's meter: the channel's bars, vertical, right beside its routing keys (user, 2026-12-08) */
+.mf-route-top { flex: none; display: flex; align-items: stretch; justify-content: center; gap: 4px; }
+.mf-route-bars { position: static; left: auto; padding: 2px 0; }

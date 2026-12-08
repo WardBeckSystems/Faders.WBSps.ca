@@ -47,8 +47,11 @@ function pick(c: FaderCh): string {
 const key = (attrs: string, lit: boolean, colour: string, label: string, title: string) =>
   `<button type="button" class="mf-key ir-led ir-led-sq ir-led-${colour}${lit ? ' lit' : ''}" ${attrs} aria-pressed="${lit}" title="${esc(title)}"${faders.online ? '' : ' disabled'}><b>${label}</b></button>`;
 
+/** The channel's meter: a bar per channel (stereo two), lit from the TAP's levels (index.ts [data-mf-bar]). */
+const barsOf = (c: FaderCh) => (c.stereo ? [0, 1] : [0]).map((i) => `<i class="mf-bar" data-mf-bar="${i}"><i></i></i>`).join('');
+
 function faderPage(c: FaderCh): string {
-  const bars = (c.stereo ? [0, 1] : [0]).map((i) => `<i class="mf-bar" data-mf-bar="${i}"><i></i></i>`).join('');
+  const bars = barsOf(c);
   return `<div class="mf-page mf-fader-page">
     ${pick(c)}
     <div class="wr-pan mf-pan" style="--rot:${c.pan * 135}deg">${ELMA_KNOB}
@@ -87,8 +90,14 @@ function routePage(c: FaderCh): string {
       <span class="mf-lbl">AUX ${i + 1}</span>
     </div>`).reverse().join('');
   return `<div class="mf-page mf-route-page">
-    <div class="mf-winks">${winkRow('M1', wink('data-mf-key="m1"', c.m1, 'MASTER 1 (left)', true), wink('data-mf-key="m2"', c.m2, 'MASTER 2 (right)', 'green'), 'M2')}</div>
-    <div class="mf-winks mf-subs">${subs}</div>
+    <!-- the channel's meter, vertical, right beside its routing (user, 2026-12-08) -->
+    <div class="mf-route-top">
+      <div class="mf-route-keys">
+        <div class="mf-winks">${winkRow('M1', wink('data-mf-key="m1"', c.m1, 'MASTER 1 (left)', true), wink('data-mf-key="m2"', c.m2, 'MASTER 2 (right)', 'green'), 'M2')}</div>
+        <div class="mf-winks mf-subs">${subs}</div>
+      </div>
+      <div class="mf-bars mf-route-bars">${barsOf(c)}</div>
+    </div>
     <!-- SENS, the input trim (user, 2026-12-06: "we need a sensitivity knob here"; the M470A's SENS) -->
     <div class="mf-sens">
       <div class="wr-pan mf-auxknob" style="--rot:${sensRot(c.sens_db ?? 0)}deg">${ELMA_KNOB}
