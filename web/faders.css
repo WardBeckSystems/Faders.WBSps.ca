@@ -118,3 +118,6 @@
 .sg-fm { min-height: 120px; }
 .sg-bars { gap: 1px; max-width: calc(50% - 30px); }
 .sg-bars .mf-bar { width: 5px; flex: 0 1 5px; min-width: 2px; }
+/* the faders and their routing both showing (APK, quadrants): no ROUTE / FADER page key (user, 2026-12-09: "the faders
+   and the routers are visible at the same time, the route and fader buttons should hide") */
+html:has(#fadersStage:not([style*="display: none"])):has(#fadersRouteStage:not([style*="display: none"])) .mf-turn { visibility: hidden; }
