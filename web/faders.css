@@ -112,3 +112,9 @@
 .mf-pan-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .mf-key-gap { width: 30px; height: 30px; }
 .mf-foot-keys.mf-foot-route { justify-content: center; }
+/* the SUMMING tab's M473 sub-groups (summing.ts): a bar per channel of the bus, however many */
+.sg-page { gap: 8px; }
+.sg-auxes { flex: none; }
+.sg-fm { min-height: 120px; }
+.sg-bars { gap: 1px; max-width: calc(50% - 30px); }
+.sg-bars .mf-bar { width: 5px; flex: 0 1 5px; min-width: 2px; }

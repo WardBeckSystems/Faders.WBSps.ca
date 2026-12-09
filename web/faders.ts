@@ -1,7 +1,8 @@
 /*! Copyright (c) 2016 Tony Kuzub. All rights reserved. Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). Distribution and reuse, in part or in any form, is strictly frowned upon; usage and permissions: 1@like.audio */
 /**
- * The FADERS rack's client: the TAP does the mixing (Faders.WBSps.ca/rust, /api/faders). Ten M470F fader modules, 1-8 mono,
- * 9-12 stereo (ST 11, ST 12: user, 2026-12-06 "and ST 11 and ST12"); each a fader, pan and CH ON onto MASTER 1 / 2, the six SUB buses (paired 1/2, 3/4, 5/6, the pan between)
+ * The FADERS rack's client: the TAP does the mixing (Faders.WBSps.ca/rust, /api/faders). Sixteen mono M470F fader modules
+ * (user, 2026-12-09: "so i think we need to make 16 mono channels and routers"; channel n = the placement's position n,
+ * its name and level: placement.ts), and the eight M473 sub-groups of the SUMMING tab (summing.ts); each strip a fader, pan and CH ON onto MASTER 1 / 2, the six SUB buses (paired 1/2, 3/4, 5/6, the pan between)
  * and the four AUX sends (pre or post the fader). The TAP transmits MASTER, SUB 1-6 and AUX 1-4 as three flows.
  *
  * Polled ten times a second while the rack shows; a change is shown at once and sent, the next poll has the TAP's word.
@@ -19,18 +20,21 @@ export interface FaderCh {
   sens_db?: number; filt?: boolean; comp?: boolean;
 }
 export interface Bus { flow: string; dbfs: number[] }
-export interface Faders { channels: FaderCh[]; buses: { master: Bus; sub: Bus; aux: Bus }; error: string }
+/** an M473 sub-group: a flow of any width, its level and ON onto M1 / M2 (folded to stereo) and the four AUX */
+export interface Group { group: number; flow: string; label: string; channels: number; level_db: number; on: boolean; m1: boolean; m2: boolean; aux: Aux[]; dbfs: number[] }
+export interface Faders { channels: FaderCh[]; groups: Group[]; buses: { master: Bus; sub: Bus; aux: Bus }; error: string }
 
-export const CHANNELS = 12;
+export const CHANNELS = 16;
+export const GROUPS = 8;
 /** SUB 1-8 (user, 2026-12-06: "make 8 subs please") */
 export const SUBS = 8;
 /** SENS: the input trim, ±20 dB */
 export const SENS_MIN = -20, SENS_MAX = 20;
 /** The inserts, hard-wired over MXL (user, 2026-12-06: "through a compressor 1-9 accordingly", "the M4 Filters"):
- *  CH 1-8 → M404 … M404.8 then M466 … M466.8; ST 9-12 → M464 … M464.4, M406B … M406B.4 */
+ *  CH n → M404.n then M466.n (M404 / M466 for CH 1) */
 const nth = (m: string, k: number) => (k === 1 ? m : `${m}.${k}`);
-export const filtId = (ch: number) => (ch <= 8 ? nth('M404', ch) : nth('M464', ch - 8));
-export const compId = (ch: number) => (ch <= 8 ? nth('M466', ch) : nth('M406B', ch - 8));
+export const filtId = (ch: number) => nth('M404', ch);
+export const compId = (ch: number) => nth('M466', ch);
 export const FADER_OFF = -80, FADER_MAX = 0, AUX_OFF = -60, AUX_MAX = 10;
 /**
  * The P&G fader's taper (user, 2026-12-07: "0 at the top", the photograph of the console's fader): 0 at the top, then
@@ -63,13 +67,16 @@ export function faderDb(pos: number): number {
 export const OWN = ['wbs-faders-master', 'wbs-faders-sub', 'wbs-faders-aux'];
 
 const freshCh = (ch: number): FaderCh => ({
-  ch, stereo: ch > 8, flow: '', label: '', level_db: 0, pan: 0, on: true, m1: true, m2: true,
+  ch, stereo: false, flow: '', label: '', level_db: 0, pan: 0, on: true, m1: true, m2: true,
   subs: Array(SUBS).fill(false), aux: [0, 1, 2, 3].map(() => ({ level_db: AUX_OFF, pre: false })), dbfs: [],
 });
 const freshBus = (flow: string): Bus => ({ flow, dbfs: [] });
+const freshGroup = (group: number): Group => ({
+  group, flow: '', label: '', channels: 0, level_db: 0, on: true, m1: true, m2: true, aux: [0, 1, 2, 3].map(() => ({ level_db: AUX_OFF, pre: false, on: true })), dbfs: [],
+});
 
 class FadersClient {
-  s: Faders = { channels: [], buses: { master: freshBus(OWN[0]), sub: freshBus(OWN[1]), aux: freshBus(OWN[2]) }, error: '' };
+  s: Faders = { channels: [], groups: [], buses: { master: freshBus(OWN[0]), sub: freshBus(OWN[1]), aux: freshBus(OWN[2]) }, error: '' };
   online = false;
   stamp = 0;
   private listeners = new Set<() => void>();
@@ -90,7 +97,7 @@ class FadersClient {
     this.busy = true;
     try {
       const d = await (await fetch(`${DAEMON}/api/faders`, { cache: 'no-store' })).json();
-      this.s = { channels: d.channels ?? [], buses: d.buses ?? this.s.buses, error: d.error ?? '' };
+      this.s = { channels: d.channels ?? [], groups: d.groups ?? [], buses: d.buses ?? this.s.buses, error: d.error ?? '' };
       this.online = true;
       this.stamp++;
     } catch {
@@ -101,17 +108,22 @@ class FadersClient {
       this.busy = false;
     }
     // drawn again when anything but the meters (and the hand's own fader) changed
-    const shape = JSON.stringify([this.s.channels.map((c) => [c.flow, c.label, c.on, c.solo, c.filt, c.comp, c.m1, c.m2, c.subs, c.aux.map((a) => [a.pre, a.on])]), this.s.error]);
+    const shape = JSON.stringify([this.s.channels.map((c) => [c.flow, c.label, c.on, c.solo, c.filt, c.comp, c.m1, c.m2, c.subs, c.aux.map((a) => [a.pre, a.on])]),
+      this.s.groups.map((g) => [g.flow, g.label, g.channels, g.on, g.m1, g.m2, g.aux.map((a) => [a.pre, a.on])]), this.s.error]);
     if (shape !== this.shape) { this.shape = shape; this.emit(); }
   }
 
-  /** Send a change ({ch, …} or {ch, aux, …}); shown at once. */
+  group(n: number): Group {
+    return this.s.groups.find((g) => g.group === n) ?? freshGroup(n);
+  }
+
+  /** Send a change ({ch, …}, {ch, aux, …}, {group, …} or {group, aux, …}); shown at once. */
   set(body: Record<string, unknown>): void {
     if (!this.online) return;
-    const c = this.s.channels.find((x) => x.ch === body.ch);
+    const c: { aux: Aux[] } | undefined = body.group !== undefined ? this.s.groups.find((x) => x.group === body.group) : this.s.channels.find((x) => x.ch === body.ch);
     if (c) {
       if (typeof body.aux === 'number') {
-        const { ch: _c, aux: _a, ...rest } = body;
+        const { ch: _c, group: _g, aux: _a, ...rest } = body;
         Object.assign(c.aux[(body.aux as number) - 1], rest);
       } else Object.assign(c, body);
     }

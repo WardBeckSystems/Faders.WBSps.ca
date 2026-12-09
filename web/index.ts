@@ -6,9 +6,10 @@
 
 import { racks } from '../../src/audio/engine/racks';
 import { shownFrames } from '../../src/modules/visible-loop';
-import { faders, CHANNELS, SUBS, faderDb } from './faders';
+import { faders, CHANNELS, SUBS, faderDb, FADER_OFF } from './faders';
 
-import { m470fHtml, auxRot, sensRot, names } from './M470F';
+import { m470fHtml, auxRot, sensRot, names, levelOf, pgPos } from './M470F';
+import { placement, onPlacement, type PlaceLink } from '../../src/modules/venue/current';
 import { installPgDefs } from '../../src/modules/pg-fader';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
 import { micPanelHtml, paintMicPanel, micClick, loadMics, tickMic, micPress } from './mic-panel';
@@ -33,6 +34,9 @@ export class FadersView {
     faders.watch(this.el);
     racks.onChange(() => this.render());
     racks.watch(this.el);
+    // channel n = the placement's position n: its name and level, the placement polled while the faders show
+    this.follow();
+    onPlacement(() => this.follow());
     this.fromAddress();
     this.render();
     window.addEventListener('hashchange', () => this.fromAddress());
@@ -101,10 +105,26 @@ export class FadersView {
     if (!now && t - (this.last.get(id) ?? 0) < 66) return;
     this.last.set(id, t);
     const aux = /^aux(\d)$/.exec(k);
-    if (k === 'lvl') faders.set({ ch: n, level_db: v });
+    if (k === 'lvl') {
+      faders.set({ ch: n, level_db: v });
+      placement()?.setLevel(n, v <= FADER_OFF ? -60 : v);
+    }
     else if (k === 'pan') faders.set({ ch: n, pan: v });
     else if (aux) faders.set({ ch: n, aux: +aux[1], level_db: v });
     else if (k === 'sens') faders.set({ ch: n, sens_db: v });
+  }
+
+  /** The placement on the map followed: polled while this rack shows, drawn again on its word (names). */
+  private followed: PlaceLink | null = null;
+  private unwatch: (() => void) | null = null;
+  private follow(): void {
+    const p = placement();
+    if (p !== this.followed) {
+      this.unwatch?.();
+      this.followed = p;
+      this.unwatch = p?.watch(this.el) ?? null;
+    }
+    this.render();
   }
 
   /** Hold an M470R's model number 0.6 s: its microphone opens over the rack (or closes). */
@@ -170,6 +190,17 @@ export class FadersView {
     const now = performance.now();
     if (this.mic !== null) tickMic(this.el, this.mic, this.lastFrame ? (now - this.lastFrame) / 1000 : 0);
     this.lastFrame = now;
+    // the placement's levels as they move (dragged on the map): the caps follow, not the one in the hand
+    if (this.followed && !this.held) {
+      this.el.querySelectorAll<HTMLElement>('[data-mf-mod] .pgf.mf-pg').forEach((g) => {
+        const n = +g.closest<HTMLElement>('[data-mf-mod]')!.dataset.mfMod!, at = pgPos(levelOf(faders.ch(n))).toFixed(3);
+        if (g.style.getPropertyValue('--pos') !== at) {
+          g.style.setProperty('--pos', at);
+          const r = g.querySelector<HTMLInputElement>('input[data-mf="lvl"]');
+          if (r) r.value = at;
+        }
+      });
+    }
     if (faders.stamp === this.stamp) return;
     this.stamp = faders.stamp;
     for (const c of faders.s.channels) {
