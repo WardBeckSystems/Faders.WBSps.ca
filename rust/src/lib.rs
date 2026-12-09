@@ -36,7 +36,7 @@
 //!                    level_db, pan, on, solo, m1, m2, subs: [8], aux: [{level_db,
 //!                    pre, on}] ×4, dbfs}] ×16, groups,  buses: {master|sub|aux: {flow, dbfs}},
 //!                    outs: [{flow, label, bus: "sub"|"aux", n}] (the summing outputs made now), error}
-//! POST /api/faders   {ch: 1…16, flow?, sens_db?, filt?, comp?, level_db?, pan?, on?, solo?, m1?, m2?,
+//! POST /api/faders   {ch: 1…16, flow?, sens_db?, filt?, comp?, level_db?, pan?, push?, lift?, on?, solo?, m1?, m2?,
 //!                    subs?: [bool ×8]}
 //!                    {ch: 1…16, aux: 1…4, level_db?, pre?, on?}
 //! THE SUB-GROUPS (M473, the SUMMING tab; user, 2026-12-09: "this is a sub group module summing point", "busses can
@@ -169,6 +169,10 @@ pub struct Strip {
     pub ins: [bool; 2],
     pub level_db: f64,
     pub pan: f64,
+    /// PUSH, depth: −1 far … +1 near; LIFT, height: 0 floor … 1 up (user, 2026-12-09: "we need push that is depth far
+    /// and near then LIFT this is height of the sound"); carried for the placement and an immersive mix, no gain here
+    pub push: f64,
+    pub lift: f64,
     pub on: bool,
     pub solo: bool,
     pub m1: bool,
@@ -190,6 +194,8 @@ impl Strip {
             ins: [false; 2],
             level_db: 0.0,
             pan: 0.0,
+            push: 0.0,
+            lift: 0.0,
             on: true,
             solo: false,
             m1: true,
@@ -362,7 +368,7 @@ pub fn status() -> Value {
             let mut d = db(&s.peak);
             d.resize(w, -120.0);
             json!({"ch": k + 1, "stereo": stereo(k), "flow": s.flow, "label": s.label, "sens_db": s.sens_db, "filt": s.ins[0], "comp": s.ins[1],
-                "filt_module": insert_module(k, 0), "comp_module": insert_module(k, 1), "level_db": s.level_db, "pan": s.pan, "on": s.on, "solo": s.solo,
+                "filt_module": insert_module(k, 0), "comp_module": insert_module(k, 1), "level_db": s.level_db, "pan": s.pan, "push": s.push, "lift": s.lift, "on": s.on, "solo": s.solo,
                 "m1": s.m1, "m2": s.m2, "subs": s.subs, "aux": s.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>(),
                 "dbfs": d})
         })
@@ -489,6 +495,8 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
     } else {
         let lvl = num(d, "level_db", FADER_RANGE)?;
         let pan = num(d, "pan", [-1.0, 1.0])?;
+        let push = num(d, "push", [-1.0, 1.0])?;
+        let lift = num(d, "lift", [0.0, 1.0])?;
         let sens = num(d, "sens_db", SENS_RANGE)?;
         let ins: [Option<bool>; 2] = std::array::from_fn(|w| d.get(INSERTS[w]).map(wbs_pyshim::truthy));
         let subs = match d.get("subs") {
@@ -532,6 +540,12 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
         }
         if let Some(p) = pan {
             s.pan = p;
+        }
+        if let Some(p) = push {
+            s.push = p;
+        }
+        if let Some(p) = lift {
+            s.lift = p;
         }
         for (key, b) in [("on", &mut s.on), ("solo", &mut s.solo), ("m1", &mut s.m1), ("m2", &mut s.m2)] {
             if let Some(v) = d.get(key) {
@@ -946,7 +960,7 @@ fn file() -> PathBuf {
 fn save() {
     let v = {
         let r = lock(rack());
-        json!({"channels": r.strips.iter().map(|s| json!({"flow": s.flow, "sens_db": s.sens_db, "filt": s.ins[0], "comp": s.ins[1], "level_db": s.level_db, "pan": s.pan, "on": s.on, "solo": s.solo, "m1": s.m1, "m2": s.m2,
+        json!({"channels": r.strips.iter().map(|s| json!({"flow": s.flow, "sens_db": s.sens_db, "filt": s.ins[0], "comp": s.ins[1], "level_db": s.level_db, "pan": s.pan, "push": s.push, "lift": s.lift, "on": s.on, "solo": s.solo, "m1": s.m1, "m2": s.m2,
             "subs": s.subs, "aux": s.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>()})).collect::<Vec<_>>(),
             "groups": r.groups.iter().map(|g| json!({"flow": g.flow, "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
                 "aux": g.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>()})).collect::<Vec<_>>()})
@@ -1000,6 +1014,8 @@ fn load_into(v: &Value, strips: &mut [Strip]) {
         s.ins = [b(x, "filt", false), b(x, "comp", false)];
         s.level_db = f(x, "level_db", 0.0).clamp(FADER_RANGE[0], FADER_RANGE[1]);
         s.pan = f(x, "pan", 0.0).clamp(-1.0, 1.0);
+        s.push = f(x, "push", 0.0).clamp(-1.0, 1.0);
+        s.lift = f(x, "lift", 0.0).clamp(0.0, 1.0);
         s.on = b(x, "on", true);
         s.solo = b(x, "solo", false);
         s.m1 = b(x, "m1", true);
