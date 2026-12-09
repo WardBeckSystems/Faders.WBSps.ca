@@ -126,13 +126,16 @@ class FadersClient {
     if (!this.online) return;
     if (body.aux_master !== undefined) {
       const m = this.s.aux_masters[(body.aux_master as number) - 1];
-      if (m) { const { aux_master: _m, ...rest } = body; Object.assign(m, rest); }
+      if (!m) return; // a TAP without the M479 masters
+      { const { aux_master: _m, ...rest } = body; Object.assign(m, rest); }
       this.stamp++;
       void fetch(`${DAEMON}/api/faders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
       return;
     }
     const c: { aux: Aux[] } | undefined = body.group !== undefined ? this.s.groups.find((x) => x.group === body.group) : this.s.channels.find((x) => x.ch === body.ch);
-    if (c) {
+    // only what this TAP has: an older TAP (12 channels, no sub-groups) answers 500 to the rest, a drag sends one a frame
+    if (!c) return;
+    {
       if (typeof body.aux === 'number') {
         const { ch: _c, group: _g, aux: _a, ...rest } = body;
         Object.assign(c.aux[(body.aux as number) - 1], rest);
