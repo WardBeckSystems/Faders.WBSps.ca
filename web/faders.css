@@ -133,3 +133,7 @@ html:has(#fadersStage:not([style*="display: none"])):has(#fadersRouteStage:not([
 .sg-auxm .mf-auxknob, .sg-auxm .mf-auxknob .wr-elma { width: 32px; height: 32px; }
 .sg-auxm .mf-bar { height: 32px; }
 .sg-auxm .mf-lbl { grid-column: 1 / span 3; }
+/* CH ON and SOLO side by side over the knobs; the fader larger (user, 2026-12-09: "make fader larger") */
+.mf-on-solo { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.mf-on-solo .mf-key { width: 30px; height: 24px; }
+.wbs-mod.mf-mod .pgf.mf-pg { --cap-w: 56px; }

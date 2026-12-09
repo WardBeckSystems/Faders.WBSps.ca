@@ -93,7 +93,8 @@ function faderPage(c: FaderCh): string {
     <!-- CH ON to the left of the BAL / PAN knob, the knob still centred (user, 2026-12-08: "CH ON should be beside to
          the left of the BAL knob on the 470F") -->
     <div class="mf-pan-row">
-    ${chOn(c)}
+    <!-- SOLO beside CH ON (user, 2026-12-09: "move solo beside ch on") -->
+    <div class="mf-on-solo">${chOn(c)}${key('data-mf-key="solo"', !!c.solo, 'amber', 'SOLO', 'SOLO: while any channel is soloed, the masters and subs carry only the soloed ones')}</div>
     <!-- three knobs (user, 2026-12-09: "pan is left to right.... we need push that is depth far and near then LIFT this
          is height of the sound", "3 knobs"): PAN and PUSH where the placement's position n stands, LIFT its height -->
     <div class="mf-knobs3">
@@ -174,14 +175,11 @@ export function m470fHtml(n: number, route: boolean): string {
     <!-- the channel's name, the user's to give (user, 2026-12-06: "yellow channel name here"; 2026-12-07: "this yellow
          should be a masking tape"; "two lines and a bit wider"): written, coloured or drawn on (src/modules/masking-tape.ts);
          no FLT / COMP keys above it (user, 2026-12-07: "get rid of filter and compresor") -->
-    ${maskingTape(names, String(n), name, { cls: 'mf-name', attrs: ` data-mf-name="${n}"` })}
-    <div class="mf-foot-keys${route ? ' mf-foot-route' : ''}">
-      <!-- SOLO bottom left (user, 2026-12-06: "the other side of the CH ON should be SOLO"); the M470R has no CH ON or
-           SOLO (user, 2026-12-09: "no ch on or solo light here"): they are the fader's, beside its knob and here -->
-      ${route ? '' : key('data-mf-key="solo"', !!c.solo, 'amber', 'SOLO', 'SOLO: while any channel is soloed, the masters and subs carry only the soloed ones')}
+    <div class="mf-foot-keys mf-foot-route">
       <button type="button" class="mf-turn" data-mf-key="page" title="${route ? 'FADER page' : 'ROUTE page: MASTER, SUB, AUX'}">${route ? 'FADER' : 'ROUTE'}</button>
-      ${route ? '' : '<i class="mf-key-gap" aria-hidden="true"></i>'}
     </div>
+    <!-- the tape at the foot (user, 2026-12-09: "masking down") -->
+    ${maskingTape(names, String(n), name, { cls: 'mf-name', attrs: ` data-mf-name="${n}"` })}
     <div class="wbs-mod-does">${route ? 'ROUTER' : 'FADER'}</div>
   </section>`;
 }
