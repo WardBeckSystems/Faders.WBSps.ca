@@ -54,6 +54,7 @@
 //!
 //! GET  /api/faders   … aux_masters: [{level_db, on}] ×4
 //! POST /api/faders   {aux_master: 1…4, level_db?, on?}
+//! The INTERCOM talks into AUX n through its matrix (COMS wbs-coms-aux<n>), summed in before the AUX's M479.
 //! Kept in faders.json beside the log.
 
 mod plugin;
@@ -771,7 +772,20 @@ fn worker() {
     let mut quiet = Instant::now();
     let step = 1.0 - (-1.0 / (RAMP_S * RATE as f64)).exp();
     let outs = ensure_outs();
+    // talk into the AUX buses from the INTERCOM's matrix (user, 2026-12-09: "I would like to be able to talk to the AUX
+    // busses from the matrix"): COMS's AUX 1 … 4 crosspoints, wbs-coms-aux<n>, summed into each AUX before its M479
+    let mut talk: Vec<In> = (1..=4).map(|a| In::new(&format!("wbs-coms-aux{a}"))).collect();
+    let mut talk_try = Instant::now() - Duration::from_secs(10);
     loop {
+        if talk.iter().any(|t| t.r.is_none()) && talk_try.elapsed() >= Duration::from_secs(1) {
+            talk_try = Instant::now();
+            for t in talk.iter_mut().filter(|t| t.r.is_none()) {
+                if let Some(rd) = Reader::open(&t.src) {
+                    t.cursor = rd.head().unwrap_or(0);
+                    t.r = Some(rd);
+                }
+            }
+        }
         let now_rev = REV.load(Ordering::Acquire);
         if now_rev != rev {
             rev = now_rev;
@@ -968,6 +982,15 @@ fn worker() {
                 let metered: Vec<Vec<f32>> = if stereo(k) { vec![l.iter().map(|v| (v * f) as f32).collect(), rr.iter().map(|v| (v * f) as f32).collect()] } else { vec![l.iter().map(|v| (v * f) as f32).collect()] };
                 peaks(&metered, &mut s.peak);
                 apply(l, rr, &c, &mut buses);
+            }
+            // the INTERCOM's talk into each AUX (before its master)
+            for (a, t) in talk.iter_mut().enumerate() {
+                if t.replaced() { *t = In::new(&t.src.clone()); continue; }
+                if t.r.is_none() { continue; }
+                let got = t.avail().min(n);
+                if let Some(c) = t.take(got).into_iter().next() {
+                    for (o, v) in buses[2][a].iter_mut().zip(c) { *o += v; }
+                }
             }
             // the AUX masters (M479), ramped
             let Rack { aux_masters, aux_g, .. } = &mut *r;
