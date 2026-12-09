@@ -197,7 +197,18 @@ export class FadersView {
     if (this.mic !== null) tickMic(this.el, this.mic, this.lastFrame ? (now - this.lastFrame) / 1000 : 0);
     this.lastFrame = now;
     // the placement's levels as they move (dragged on the map): the caps follow, not the one in the hand
-    if (this.followed && !this.held) {
+    // every value as the TAP has it, so two windows on one TAP mirror each other (user, 2026-12-09: "say i have two
+    // windows... and one local core... they should be mirrored no?"): caps, PAN / PUSH, LIFT, SENS and the AUX knobs
+    if (!this.held) {
+      this.el.querySelectorAll<HTMLInputElement>('[data-mf-mod] input[data-mf]').forEach((r) => {
+        const k = r.dataset.mf!, c = faders.ch(+r.closest<HTMLElement>('[data-mf-mod]')!.dataset.mfMod!), aux = /^aux(\d)$/.exec(k);
+        const v = k === 'lift' ? c.lift ?? 0 : k === 'sens' ? c.sens_db ?? 0 : aux ? c.aux[+aux[1] - 1]?.level_db : undefined;
+        if (v === undefined || +r.value === v) return;
+        r.value = String(v);
+        r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${k === 'lift' ? v * 270 - 135 : k === 'sens' ? sensRot(v) : auxRot(v)}deg`);
+      });
+    }
+    if (!this.held) {
       this.el.querySelectorAll<HTMLElement>('[data-mf-mod] .pgf.mf-pg').forEach((g) => {
         const n = +g.closest<HTMLElement>('[data-mf-mod]')!.dataset.mfMod!, at = pgPos(levelOf(faders.ch(n))).toFixed(3);
         if (g.style.getPropertyValue('--pos') !== at) {

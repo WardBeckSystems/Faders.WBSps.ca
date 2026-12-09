@@ -24,7 +24,9 @@ export interface FaderCh {
 export interface Bus { flow: string; dbfs: number[] }
 /** an M473 sub-group: a flow of any width, its level and ON onto M1 / M2 (folded to stereo) and the four AUX */
 export interface Group { group: number; flow: string; label: string; channels: number; level_db: number; on: boolean; m1: boolean; m2: boolean; aux: Aux[]; dbfs: number[] }
-export interface Faders { channels: FaderCh[]; groups: Group[]; buses: { master: Bus; sub: Bus; aux: Bus }; error: string }
+/** an AUX master (M479) */
+export interface AuxMaster { level_db: number; on: boolean }
+export interface Faders { channels: FaderCh[]; groups: Group[]; aux_masters: AuxMaster[]; buses: { master: Bus; sub: Bus; aux: Bus }; error: string }
 
 export const CHANNELS = 16;
 export const GROUPS = 8;
@@ -78,7 +80,7 @@ const freshGroup = (group: number): Group => ({
 });
 
 class FadersClient {
-  s: Faders = { channels: [], groups: [], buses: { master: freshBus(OWN[0]), sub: freshBus(OWN[1]), aux: freshBus(OWN[2]) }, error: '' };
+  s: Faders = { channels: [], groups: [], aux_masters: [], buses: { master: freshBus(OWN[0]), sub: freshBus(OWN[1]), aux: freshBus(OWN[2]) }, error: '' };
   online = false;
   stamp = 0;
   private listeners = new Set<() => void>();
@@ -99,7 +101,7 @@ class FadersClient {
     this.busy = true;
     try {
       const d = await (await fetch(`${DAEMON}/api/faders`, { cache: 'no-store' })).json();
-      this.s = { channels: d.channels ?? [], groups: d.groups ?? [], buses: d.buses ?? this.s.buses, error: d.error ?? '' };
+      this.s = { channels: d.channels ?? [], groups: d.groups ?? [], aux_masters: d.aux_masters ?? [], buses: d.buses ?? this.s.buses, error: d.error ?? '' };
       this.online = true;
       this.stamp++;
     } catch {
@@ -111,7 +113,7 @@ class FadersClient {
     }
     // drawn again when anything but the meters (and the hand's own fader) changed
     const shape = JSON.stringify([this.s.channels.map((c) => [c.flow, c.label, c.on, c.solo, c.filt, c.comp, c.m1, c.m2, c.subs, c.aux.map((a) => [a.pre, a.on])]),
-      this.s.groups.map((g) => [g.flow, g.label, g.channels, g.on, g.m1, g.m2, g.aux.map((a) => [a.pre, a.on])]), this.s.error]);
+      this.s.groups.map((g) => [g.flow, g.label, g.channels, g.on, g.m1, g.m2, g.aux.map((a) => [a.pre, a.on])]), this.s.aux_masters.map((a) => a.on), this.s.error]);
     if (shape !== this.shape) { this.shape = shape; this.emit(); }
   }
 
@@ -122,6 +124,13 @@ class FadersClient {
   /** Send a change ({ch, …}, {ch, aux, …}, {group, …} or {group, aux, …}); shown at once. */
   set(body: Record<string, unknown>): void {
     if (!this.online) return;
+    if (body.aux_master !== undefined) {
+      const m = this.s.aux_masters[(body.aux_master as number) - 1];
+      if (m) { const { aux_master: _m, ...rest } = body; Object.assign(m, rest); }
+      this.stamp++;
+      void fetch(`${DAEMON}/api/faders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+      return;
+    }
     const c: { aux: Aux[] } | undefined = body.group !== undefined ? this.s.groups.find((x) => x.group === body.group) : this.s.channels.find((x) => x.ch === body.ch);
     if (c) {
       if (typeof body.aux === 'number') {

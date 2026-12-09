@@ -65,6 +65,26 @@ export function m473Html(n: number): string {
   </section>`;
 }
 
+/** The M479 (user, 2026-12-09: "aux 1234 need an M479 aux summing module"): AUX 4 … 1, each ON, its LEVEL and its
+ *  meter, after the sum (TAP: Faders.WBSps.ca/rust, /api/faders {aux_master}). */
+export function m479Html(): string {
+  const rows = [4, 3, 2, 1].map((n) => {
+    const a = faders.s.aux_masters[n - 1] ?? { level_db: 0, on: true };
+    return `<div class="sg-auxm">
+      ${key(`data-mf-key="am${n}"`, a.on, 'green', 'ON', `AUX ${n} ON`)}
+      <div class="wr-pan mf-auxknob" style="--rot:${auxRot(a.level_db)}deg">${ELMA_KNOB}
+        <input type="range" class="wr-mix-pan" data-mf="am${n}" min="${AUX_OFF}" max="${AUX_MAX}" step="0.5" value="${a.level_db}" aria-label="${esc(`AUX ${n} master`)}" title="${esc(`AUX ${n} ${dB(a.level_db, AUX_OFF)} (double-click: 0 dB)`)}"${faders.online ? '' : ' disabled'}></div>
+      <i class="mf-bar" data-am-bar="${n - 1}"><i></i></i>
+      <span class="mf-lbl">AUX ${n}</span>
+    </div>`;
+  }).join('');
+  return `<section class="wbs-mod mf-mod sg-mod sg-m479${faders.online ? '' : ' ir-idle'}" data-mf-mod="m479" aria-label="M479 aux summing">
+    <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>M479</span></div>
+    <div class="mf-page sg-auxms">${rows}</div>
+    <div class="wbs-mod-does">AUX SUMMING</div>
+  </section>`;
+}
+
 export class SummingView {
   private held = false;
   private stamp = -1;
@@ -94,7 +114,7 @@ export class SummingView {
     this.el.addEventListener('dblclick', (e) => {
       const r = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-mf]');
       if (!r) return;
-      r.value = r.dataset.mf!.startsWith('aux') ? '-60' : '1';
+      r.value = r.dataset.mf!.startsWith('aux') ? '-60' : r.dataset.mf!.startsWith('am') ? '0' : '1';
       this.send(r, true);
     });
     this.el.addEventListener('click', (e) => {
@@ -103,6 +123,8 @@ export class SummingView {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mf-key]');
       const mod = b?.closest<HTMLElement>('[data-mf-mod]');
       if (!b || !mod || !faders.online) return;
+      const am = /^am(\d)$/.exec(b.dataset.mfKey!);
+      if (am) { const a = faders.s.aux_masters[+am[1] - 1]; faders.set({ aux_master: +am[1], on: !(a?.on ?? true) }); this.render(); return; }
       const n = +mod.dataset.mfMod!, k = b.dataset.mfKey!, g = faders.group(n);
       const pre = /^pre(\d)$/.exec(k), aon = /^aon(\d)$/.exec(k);
       if (k === 'on' || k === 'm1' || k === 'm2') faders.set({ group: n, [k]: !g[k] });
@@ -116,6 +138,15 @@ export class SummingView {
 
   private send(r: HTMLInputElement, now: boolean): void {
     const n = +r.closest<HTMLElement>('[data-mf-mod]')!.dataset.mfMod!, k = r.dataset.mf!, v = k === 'lvl' ? faderDb(+r.value) : +r.value;
+    const am = /^am(\d)$/.exec(k);
+    if (am) {
+      r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${auxRot(v)}deg`);
+      const id = `m479:${k}`, t = performance.now();
+      if (!now && t - (this.last.get(id) ?? 0) < 66) return;
+      this.last.set(id, t);
+      faders.set({ aux_master: +am[1], level_db: v });
+      return;
+    }
     if (k === 'lvl') r.closest<HTMLElement>('.pgf')?.style.setProperty('--pos', r.value);
     else r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${auxRot(v)}deg`);
     const id = `${n}:${k}`, t = performance.now();
@@ -137,7 +168,7 @@ export class SummingView {
       const mix = placement()?.mix;
       if (!done && mix && !faders.group(1).flow) faders.set({ group: 1, flow: mix });
     }
-    this.el.innerHTML = `<div class="wbs-bay mf-bay sg-bay">${Array.from({ length: GROUPS }, (_, i) => m473Html(i + 1)).join('')}</div>`;
+    this.el.innerHTML = `<div class="wbs-bay mf-bay sg-bay">${Array.from({ length: GROUPS }, (_, i) => m473Html(i + 1)).join('')}${m479Html()}</div>`;
     this.stamp = -1;
   }
 
@@ -145,6 +176,11 @@ export class SummingView {
   private paint(): void {
     if (faders.stamp === this.stamp) return;
     this.stamp = faders.stamp;
+    // the M479's AUX bars, off the TAP's aux bus
+    this.el.querySelectorAll<HTMLElement>('[data-am-bar]').forEach((b) => {
+      const d = faders.s.buses.aux.dbfs[+b.dataset.amBar!] ?? -120;
+      b.style.setProperty('--lvl', (faders.online ? Math.max(0, Math.min(1, (d + 60) / 60)) : 0).toFixed(3));
+    });
     for (const g of faders.s.groups) {
       const m = this.el.querySelector(`[data-mf-mod="${g.group}"]`);
       if (!m) continue;

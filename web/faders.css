@@ -126,3 +126,10 @@ html:has(#fadersStage:not([style*="display: none"])):has(#fadersRouteStage:not([
 .mf-pan-row:has(.mf-knobs3) > .wr-chon { justify-self: auto; }
 .mf-knobs3 { display: flex; justify-content: center; gap: 4px; }
 .mf-knobs3 .mf-pan, .mf-knobs3 .mf-pan .wr-elma { width: 30px; height: 30px; }
+/* the M479: AUX 4 … 1, each ON, its level and its bar */
+.sg-auxms { justify-content: space-evenly; }
+.sg-auxm { display: grid; grid-template-columns: 26px 32px 7px; grid-template-rows: 32px auto; gap: 2px 6px; align-items: center; justify-content: center; }
+.sg-auxm .mf-key { width: 26px; height: 18px; }
+.sg-auxm .mf-auxknob, .sg-auxm .mf-auxknob .wr-elma { width: 32px; height: 32px; }
+.sg-auxm .mf-bar { height: 32px; }
+.sg-auxm .mf-lbl { grid-column: 1 / span 3; }

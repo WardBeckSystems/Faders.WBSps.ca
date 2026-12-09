@@ -17,24 +17,24 @@ import { ELMA_KNOB } from '../../WebRouter/src/ams81';
 import { PG_CAP, pgCapAttr } from '../../src/modules/pg-fader';
 import { racks } from '../../src/audio/engine/racks';
 import { maskingTape, tapeStore } from '../../src/modules/masking-tape';
-import { placement } from '../../src/modules/venue/current';
+import { placement, placementLive } from '../../src/modules/venue/current';
 import { faders, OWN, FADER_OFF, faderPos, AUX_OFF, AUX_MAX, type FaderCh, SUBS, SENS_MIN, SENS_MAX } from './faders';
 
 /** Channel n's level as the fader shows it: the placement's position n (−60 off … +10, the fader's top 0), else the
  *  channel's own (user, 2026-12-09: "these channels should reflect the placement names", "and the levels") */
 export function levelOf(c: FaderCh): number {
-  const p = placement();
+  const p = placementLive();
   if (!p) return c.level_db;
   const v = p.level(c.ch);
   return v <= -60 ? FADER_OFF : Math.min(0, v);
 }
 /** PAN and PUSH as the placement's position n stands (x; its depth far … near as −1 … +1), else the channel's own */
 export function panOf(c: FaderCh): number {
-  const p = placement();
+  const p = placementLive();
   return p ? Math.max(-1, Math.min(1, p.xy(c.ch)[0])) : c.pan;
 }
 export function pushOf(c: FaderCh): number {
-  const p = placement();
+  const p = placementLive();
   if (!p) return c.push ?? 0;
   const [far, near] = p.depth, y = p.xy(c.ch)[1];
   return Math.max(-1, Math.min(1, (2 * (y - far)) / (near - far) - 1));
