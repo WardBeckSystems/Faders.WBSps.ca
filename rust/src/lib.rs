@@ -2,8 +2,8 @@
 //! The FADERS rack (the XTM's M470F modules): ten faders, the Penny & Giles fader of the AMS-81 with the M470A's
 //! four AUX sends and the M470C's assigns (MASTER 1 / 2, SUB 1 … 8), onto the console's buses.
 //!
-//!   channels 1 … 8   mono: an MXL flow's first channel
-//!   channels 9 … 12  stereo (ST 11, ST 12: user, 2026-12-06 "and ST 11 and ST12"): a flow's channels 1 / 2 (a mono flow feeds both)
+//!   channels 1 … 16  mono: an MXL flow's first channel (user, 2026-12-09: "so i think we need to make 16 mono channels
+//!                    and routers"; was 1-8 mono + ST 9-12): channel n is the placement's position n in the XTM
 //!
 //! Each strip: the fader (−16 = OFF … +15 dB, the AMS-81's range), PAN (constant power, −3 dB at the centre; on a
 //! stereo strip the balance), CH ON, the assigns M1 (left) and M2 (right), SUB 1 … 8 (paired 1/2 … 7/8: odd the
@@ -14,8 +14,8 @@
 //! Before all that, in this order: SENSITIVITY (the input trim, −20 … +20 dB), the FILTER insert and the COMPRESSOR
 //! insert, each with its own switch (`filt`, `comp`), hard-wired over MXL to the FILTERS and COMPRESSOR racks:
 //!
-//!   FILTER       CH 1 … 8 → M404, M404.2 … M404.8;  ST 9 … 12 → M464 … M464.4
-//!   COMPRESSOR   CH 1 … 8 → M466, M466.2 … M466.8;  ST 9 … 12 → M406B … M406B.4
+//!   FILTER       CH 1 … 16 → M404, M404.2 … M404.16
+//!   COMPRESSOR   CH 1 … 16 → M466, M466.2 … M466.16
 //!
 //! An insert switched in sends the signal so far as its own flow (wbs-faders-filt-<n>, wbs-faders-comp-<n>; the
 //! channel's width), points the module's source at it (POST /api/racks), and takes the channel on from the module's
@@ -34,11 +34,21 @@
 //!
 //! GET  /api/faders   {channels: [{ch, stereo, flow, label, sens_db, filt, comp, filt_module, comp_module,
 //!                    level_db, pan, on, solo, m1, m2, subs: [8], aux: [{level_db,
-//!                    pre, on}] ×4, dbfs}] ×12, buses: {master|sub|aux: {flow, dbfs}},
+//!                    pre, on}] ×4, dbfs}] ×16, groups,  buses: {master|sub|aux: {flow, dbfs}},
 //!                    outs: [{flow, label, bus: "sub"|"aux", n}] (the summing outputs made now), error}
-//! POST /api/faders   {ch: 1…12, flow?, sens_db?, filt?, comp?, level_db?, pan?, on?, solo?, m1?, m2?,
+//! POST /api/faders   {ch: 1…16, flow?, sens_db?, filt?, comp?, level_db?, pan?, on?, solo?, m1?, m2?,
 //!                    subs?: [bool ×8]}
-//!                    {ch: 1…12, aux: 1…4, level_db?, pre?, on?}
+//!                    {ch: 1…16, aux: 1…4, level_db?, pre?, on?}
+//! THE SUB-GROUPS (M473, the SUMMING tab; user, 2026-12-09: "this is a sub group module summing point", "busses can
+//! be however big into a sub group", "it can route to the masters and auxes"): eight summing points, each a flow of
+//! any width (the placement's 2.0 / 4.0 / 5.1 mix, a SUB, a PRE-MIX bus …), its LEVEL (the fader's range) and ON,
+//! M1 / M2 onto the masters (folded to stereo: mono to both, 4.0 and 5.1 by the ITU fold, more by odd / even), and
+//! AUX 1 … 4 (its mono sum, PRE / POST, ON) as a strip's.
+//!
+//! GET  /api/faders   … groups: [{group, flow, label, channels, level_db, on, m1, m2, aux: [{level_db, pre, on}] ×4,
+//!                    dbfs: [channels]}] ×8
+//! POST /api/faders   {group: 1…8, flow?, level_db?, on?, m1?, m2?}
+//!                    {group: 1…8, aux: 1…4, level_db?, pre?, on?}
 //! Kept in faders.json beside the log.
 
 mod plugin;
@@ -52,10 +62,10 @@ use std::time::{Duration, Instant};
 use wbs_mxl::{engine, MxlFlow};
 use wbs_rackio::{lock, peaks, Reader, MAX_BLOCK, MAX_CHANNELS, RING_S};
 
-pub const STRIPS: usize = 12;
-/// channels 9 … 12 are stereo
-pub fn stereo(k: usize) -> bool {
-    k >= 8
+pub const STRIPS: usize = 16;
+/// every channel mono (the stereo ST 9 … 12 gone, 2026-12-09); kept so a stereo strip could come back
+pub fn stereo(_k: usize) -> bool {
+    false
 }
 /// 0 at the top, attenuation to ∞ (off) at the bottom, as the P&G fader is printed (user, 2026-12-07: "0 at the top")
 pub const FADER_RANGE: [f64; 2] = [-80.0, 0.0];
@@ -71,13 +81,8 @@ pub fn sens_gain(db: f64) -> f64 {
 }
 /// The rack module strip `k` (0-based) is wired to for insert `which` (0 FILTER, 1 COMPRESSOR).
 pub fn insert_module(k: usize, which: usize) -> String {
-    let (mono, st) = if which == 0 { ("M404", "M464") } else { ("M466", "M406B") };
-    match k {
-        0 => mono.to_string(),
-        1..=7 => format!("{mono}.{}", k + 1),
-        8 => st.to_string(),
-        _ => format!("{st}.{}", k - 7),
-    }
+    let mono = if which == 0 { "M404" } else { "M466" };
+    if k == 0 { mono.to_string() } else { format!("{mono}.{}", k + 1) }
 }
 /// A rack module's output flow (as apps/racks names it).
 pub fn rack_out(id: &str) -> String {
@@ -113,8 +118,13 @@ fn dyn_out(j: usize) -> (String, String) {
     if j < SUBS { (format!("wbs-faders-s{}", j + 1), format!("FADERS SUB {}", j + 1)) } else { (format!("wbs-faders-a{}", j - SUBS + 1), format!("FADERS AUX {}", j - SUBS + 1)) }
 }
 /// Which summing outputs something is routed to now.
-fn dyn_wanted(strips: &[Strip]) -> [bool; DYN] {
+fn dyn_wanted(strips: &[Strip], groups: &[Group]) -> [bool; DYN] {
     let mut w = [false; DYN];
+    for g in groups.iter().filter(|g| !g.flow.is_empty()) {
+        for (a, x) in g.aux.iter().enumerate() {
+            w[SUBS + a] |= x.on && x.level_db > AUX_RANGE[0];
+        }
+    }
     for s in strips {
         for (k, on) in s.subs.iter().enumerate() {
             w[k] |= *on;
@@ -220,6 +230,81 @@ impl Strip {
     }
 }
 
+/// The sub-groups (M473): eight summing points.
+pub const GROUPS: usize = 8;
+
+#[derive(Clone)]
+pub struct Group {
+    pub flow: String,
+    pub label: String,
+    /// the channels of the flow as opened (0: not open)
+    pub channels: usize,
+    pub level_db: f64,
+    pub on: bool,
+    pub m1: bool,
+    pub m2: bool,
+    pub aux: [Aux; 4],
+    peak: Vec<f32>,
+    g: [f64; NC],
+}
+
+impl Group {
+    pub fn new() -> Group {
+        Group { flow: String::new(), label: String::new(), channels: 0, level_db: 0.0, on: true, m1: true, m2: true,
+            aux: [Aux { level_db: AUX_RANGE[0], pre: false, on: true }; 4], peak: Vec::new(), g: [0.0; NC] }
+    }
+    pub fn post(&self) -> f64 {
+        if self.on { fader_gain(self.level_db) } else { 0.0 }
+    }
+    /// What each bus gets: the masters off the fold's left / right at the level (no pan), the auxes off its mono sum.
+    pub fn coefs(&self) -> [f64; NC] {
+        let f = self.post();
+        let mut c = [0.0; NC];
+        c[0] = if self.m1 { f } else { 0.0 };
+        c[1] = if self.m2 { f } else { 0.0 };
+        for (j, a) in self.aux.iter().enumerate() {
+            let at = if a.pre { if self.on { 1.0 } else { 0.0 } } else { f };
+            c[AUX0 + j] = if a.on { aux_gain(a.level_db) * at } else { 0.0 };
+        }
+        c
+    }
+}
+
+impl Default for Group {
+    fn default() -> Group {
+        Group::new()
+    }
+}
+
+/// A bus of any width folded to stereo (left, right): mono to both, stereo as it is, 4.0 (L R Ls Rs) and 5.1
+/// (L R C LFE Ls Rs) by the ITU fold (centre and surrounds at −3 dB, no LFE), anything else odd channels left, even
+/// right, at 1/√(n/2).
+pub fn fold(b: &[Vec<f64>], n: usize) -> (Vec<f64>, Vec<f64>) {
+    let c = std::f64::consts::FRAC_1_SQRT_2;
+    let at = |k: usize, i: usize| b.get(k).and_then(|x| x.get(i)).copied().unwrap_or(0.0);
+    let (mut l, mut r) = (vec![0.0; n], vec![0.0; n]);
+    for i in 0..n {
+        let (x, y) = match b.len() {
+            0 => (0.0, 0.0),
+            1 => (at(0, i), at(0, i)),
+            2 | 3 => (at(0, i), at(1, i)),
+            4 | 5 => (at(0, i) + c * at(2, i), at(1, i) + c * at(3, i)),
+            6 => (at(0, i) + c * at(2, i) + c * at(4, i), at(1, i) + c * at(2, i) + c * at(5, i)),
+            w => {
+                let g = 1.0 / ((w as f64) / 2.0).sqrt();
+                let (mut x, mut y) = (0.0, 0.0);
+                for k in 0..w {
+                    if k % 2 == 0 { x += at(k, i) } else { y += at(k, i) }
+                }
+                (x * g, y * g)
+            }
+        };
+        l[i] = x;
+        r[i] = y;
+    }
+    (l, r)
+}
+
 impl Default for Strip {
     fn default() -> Strip {
         Strip::new()
@@ -245,6 +330,7 @@ pub fn apply(l: &[f64], r: &[f64], c: &[[f64; NC]], buses: &mut [Vec<Vec<f64>>; 
 
 struct Rack {
     strips: Vec<Strip>,
+    groups: Vec<Group>,
     bus_peak: [Vec<f32>; 3],
     outs: [Option<Arc<MxlFlow>>; 3],
     /// the summing outputs made on demand (SUB 1 … 8, AUX 1 … 4)
@@ -256,7 +342,7 @@ struct Rack {
 
 fn rack() -> &'static Mutex<Rack> {
     static S: OnceLock<Mutex<Rack>> = OnceLock::new();
-    S.get_or_init(|| Mutex::new(Rack { strips: (0..STRIPS).map(|_| Strip::new()).collect(), bus_peak: Default::default(), outs: Default::default(), dyn_outs: Default::default(), sends: (0..STRIPS).map(|_| Default::default()).collect(), error: String::new() }))
+    S.get_or_init(|| Mutex::new(Rack { strips: (0..STRIPS).map(|_| Strip::new()).collect(), groups: (0..GROUPS).map(|_| Group::new()).collect(), bus_peak: Default::default(), outs: Default::default(), dyn_outs: Default::default(), sends: (0..STRIPS).map(|_| Default::default()).collect(), error: String::new() }))
 }
 
 static REV: AtomicU64 = AtomicU64::new(0);
@@ -293,7 +379,18 @@ pub fn status() -> Value {
             json!({"flow": flow, "label": label, "bus": if j < SUBS { "sub" } else { "aux" }, "n": if j < SUBS { j + 1 } else { j - SUBS + 1 }})
         })
         .collect();
-    json!({"channels": channels, "buses": {"master": bus(0), "sub": bus(1), "aux": bus(2)}, "outs": outs, "error": r.error})
+    let groups: Vec<Value> = r
+        .groups
+        .iter()
+        .enumerate()
+        .map(|(k, g)| {
+            let mut d = db(&g.peak);
+            d.resize(g.channels.max(1), -120.0);
+            json!({"group": k + 1, "flow": g.flow, "label": g.label, "channels": g.channels, "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
+                "aux": g.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>(), "dbfs": d})
+        })
+        .collect();
+    json!({"channels": channels, "groups": groups, "buses": {"master": bus(0), "sub": bus(1), "aux": bus(2)}, "outs": outs, "error": r.error})
 }
 
 fn num(d: &Map<String, Value>, k: &str, r: [f64; 2]) -> Result<Option<f64>, String> {
@@ -303,8 +400,68 @@ fn num(d: &Map<String, Value>, k: &str, r: [f64; 2]) -> Result<Option<f64>, Stri
     }
 }
 
+/// The rack's own masters and auxes: no sub-group or strip may take them (a loop).
+fn own_out(v: &str) -> bool {
+    v == OUTS[0].0 || v == OUTS[2].0 || (SUBS..DYN).any(|j| dyn_out(j).0 == v)
+}
+
+fn post_group(d: &Map<String, Value>) -> Result<Value, String> {
+    let k = d.get("group").and_then(Value::as_u64).filter(|n| (1..=GROUPS as u64).contains(n)).ok_or("group must be 1 … 8")? as usize - 1;
+    let flow = match d.get("flow") {
+        None => None,
+        Some(v) => {
+            let v = v.as_str().ok_or("flow must be a flow id or \"\"")?.trim().to_string();
+            if own_out(&v) {
+                return Err(format!("sub-group {} cannot take the rack's own master or aux {v}", k + 1));
+            }
+            Some(v)
+        }
+    };
+    {
+        let mut r = lock(rack());
+        let g = &mut r.groups[k];
+        if let Some(a) = d.get("aux") {
+            let j = a.as_u64().filter(|n| (1..=4).contains(n)).ok_or("aux must be 1 … 4")? as usize - 1;
+            let lvl = num(d, "level_db", AUX_RANGE)?;
+            let x = &mut g.aux[j];
+            if let Some(l) = lvl {
+                x.level_db = l;
+            }
+            if let Some(p) = d.get("pre") {
+                x.pre = wbs_pyshim::truthy(p);
+            }
+            if let Some(o) = d.get("on") {
+                x.on = wbs_pyshim::truthy(o);
+            }
+        } else {
+            if let Some(l) = num(d, "level_db", FADER_RANGE)? {
+                g.level_db = l;
+            }
+            for (key, b) in [("on", &mut g.on), ("m1", &mut g.m1), ("m2", &mut g.m2)] {
+                if let Some(v) = d.get(key) {
+                    *b = wbs_pyshim::truthy(v);
+                }
+            }
+            if let Some(f) = flow {
+                if g.flow != f {
+                    g.flow = f;
+                    g.label.clear();
+                    g.channels = 0;
+                    g.peak.clear();
+                    REV.fetch_add(1, Ordering::AcqRel);
+                }
+            }
+        }
+    }
+    save();
+    Ok(status())
+}
+
 pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
-    let k = d.get("ch").and_then(Value::as_u64).filter(|n| (1..=STRIPS as u64).contains(n)).ok_or("ch must be 1 … 12")? as usize - 1;
+    if d.contains_key("group") {
+        return post_group(d);
+    }
+    let k = d.get("ch").and_then(Value::as_u64).filter(|n| (1..=STRIPS as u64).contains(n)).ok_or("ch must be 1 … 16")? as usize - 1;
     let flow = match d.get("flow") {
         None => None,
         Some(v) => {
@@ -513,7 +670,7 @@ impl In {
 /// The summing outputs as the strips want them now: made, or closed when nothing is routed to them any more.
 fn sync_dyn_outs() {
     let mut r = lock(rack());
-    let want = dyn_wanted(&r.strips);
+    let want = dyn_wanted(&r.strips, &r.groups);
     for (j, w) in want.iter().enumerate() {
         match (*w, r.dyn_outs[j].is_some()) {
             (true, false) => {
@@ -565,7 +722,8 @@ fn worker() {
         let now_rev = REV.load(Ordering::Acquire);
         if now_rev != rev {
             rev = now_rev;
-            let want: Vec<String> = lock(rack()).strips.iter().map(|s| s.flow.clone()).collect();
+            // the strips' inputs, then the sub-groups' (at STRIPS + g)
+            let want: Vec<String> = { let r = lock(rack()); r.strips.iter().map(|s| s.flow.clone()).chain(r.groups.iter().map(|g| g.flow.clone())).collect() };
             if ins.len() != want.len() {
                 ins = want.iter().map(|s| In::new(s)).collect();
             }
@@ -614,17 +772,26 @@ fn worker() {
                 if i.src.is_empty() || i.r.is_some() {
                     continue;
                 }
+                let who = if k < STRIPS { format!("CH {}", k + 1) } else { format!("SUB-GROUP {}", k - STRIPS + 1) };
                 match Reader::open(&i.src) {
                     Some(rd) if (1..=MAX_CHANNELS).contains(&rd.channels()) => {
                         if rd.rate() != RATE {
-                            why.push(format!("CH {}: {} Hz (the rack runs at 48 kHz)", k + 1, rd.rate()));
+                            why.push(format!("{who}: {} Hz (the rack runs at 48 kHz)", rd.rate()));
                         }
                         i.cursor = rd.head().unwrap_or(0);
-                        lock(rack()).strips[k].label = rd.label();
+                        {
+                            let mut r = lock(rack());
+                            if k < STRIPS {
+                                r.strips[k].label = rd.label();
+                            } else {
+                                r.groups[k - STRIPS].label = rd.label();
+                                r.groups[k - STRIPS].channels = rd.channels();
+                            }
+                        }
                         i.r = Some(rd);
                     }
-                    Some(rd) => why.push(format!("CH {}: {} channels (1 … {MAX_CHANNELS})", k + 1, rd.channels())),
-                    None => why.push(format!("CH {}: {} not found", k + 1, i.src)),
+                    Some(rd) => why.push(format!("{who}: {} channels (1 … {MAX_CHANNELS})", rd.channels())),
+                    None => why.push(format!("{who}: {} not found", i.src)),
                 }
             }
             lock(rack()).error = why.join("; ");
@@ -671,8 +838,31 @@ fn worker() {
         {
             let mut r = lock(rack());
             let any_solo = r.strips.iter().any(|s| s.solo);
-            let Rack { strips, sends, bus_peak, .. } = &mut *r;
-            for (k, blk) in blocks.iter().enumerate() {
+            let Rack { strips, groups, sends, bus_peak, .. } = &mut *r;
+            // the sub-groups: each folded to stereo, summed at its level onto the masters and (mono) the auxes
+            for (gi, blk) in blocks.iter().skip(STRIPS).enumerate() {
+                let Some(g) = groups.get_mut(gi) else { continue };
+                let t = g.coefs();
+                let mut c = vec![[0.0; NC]; n];
+                let mut x = g.g;
+                for row in c.iter_mut() {
+                    for j in 0..NC {
+                        x[j] += (t[j] - x[j]) * step;
+                    }
+                    *row = x;
+                }
+                g.g = x;
+                if blk.is_empty() {
+                    g.peak.clear();
+                    continue;
+                }
+                let f = g.post();
+                let metered: Vec<Vec<f32>> = blk.iter().map(|ch| ch.iter().map(|v| (v * f) as f32).collect()).collect();
+                peaks(&metered, &mut g.peak);
+                let (l, rr) = fold(blk, n);
+                apply(&l, &rr, &c, &mut buses);
+            }
+            for (k, blk) in blocks.iter().take(STRIPS).enumerate() {
                 let s = &mut strips[k];
                 let t = s.coefs_with(any_solo);
                 // ramp every coefficient towards its target
@@ -757,7 +947,9 @@ fn save() {
     let v = {
         let r = lock(rack());
         json!({"channels": r.strips.iter().map(|s| json!({"flow": s.flow, "sens_db": s.sens_db, "filt": s.ins[0], "comp": s.ins[1], "level_db": s.level_db, "pan": s.pan, "on": s.on, "solo": s.solo, "m1": s.m1, "m2": s.m2,
-            "subs": s.subs, "aux": s.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>()})).collect::<Vec<_>>()})
+            "subs": s.subs, "aux": s.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+            "groups": r.groups.iter().map(|g| json!({"flow": g.flow, "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
+                "aux": g.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>()})).collect::<Vec<_>>()})
     };
     let f = file();
     if let Some(d) = f.parent() {
@@ -773,6 +965,27 @@ fn restore() {
     let Ok(v) = serde_json::from_str::<Value>(&text) else { return };
     let mut r = lock(rack());
     load_into(&v, &mut r.strips);
+    load_groups(&v, &mut r.groups);
+}
+
+/// The saved sub-groups (none in an older file).
+fn load_groups(v: &Value, groups: &mut [Group]) {
+    let Some(gs) = v.get("groups").and_then(Value::as_array) else { return };
+    let f = |v: &Value, k: &str, d: f64| v.get(k).and_then(Value::as_f64).unwrap_or(d);
+    let b = |v: &Value, k: &str, d: bool| v.get(k).and_then(Value::as_bool).unwrap_or(d);
+    for (k, x) in gs.iter().take(groups.len()).enumerate() {
+        let g = &mut groups[k];
+        g.flow = x.get("flow").and_then(Value::as_str).unwrap_or_default().to_string();
+        g.level_db = f(x, "level_db", 0.0).clamp(FADER_RANGE[0], FADER_RANGE[1]);
+        g.on = b(x, "on", true);
+        g.m1 = b(x, "m1", true);
+        g.m2 = b(x, "m2", true);
+        if let Some(a) = x.get("aux").and_then(Value::as_array) {
+            for (j, y) in a.iter().take(4).enumerate() {
+                g.aux[j] = Aux { level_db: f(y, "level_db", AUX_RANGE[0]).clamp(AUX_RANGE[0], AUX_RANGE[1]), pre: b(y, "pre", false), on: b(y, "on", true) };
+            }
+        }
+    }
 }
 
 /// A saved rack into the strips (older files: six subs, auxes without ON).
@@ -836,6 +1049,35 @@ mod tests {
         let mut buses: [Vec<Vec<f64>>; 3] = std::array::from_fn(|i| vec![vec![0.0; 1]; OUTS[i].2]);
         apply(&[l], &[r], &[s.coefs()], &mut buses);
         buses
+    }
+
+    #[test]
+    fn sub_groups_fold_and_route() {
+        // 5.1: L R C LFE Ls Rs → left = L + C/√2 + Ls/√2, no LFE
+        let b = vec![vec![1.0], vec![0.0], vec![1.0], vec![9.0], vec![1.0], vec![0.0]];
+        let (l, r) = fold(&b, 1);
+        let c = std::f64::consts::FRAC_1_SQRT_2;
+        assert!((l[0] - (1.0 + 2.0 * c)).abs() < 1e-12 && (r[0] - c).abs() < 1e-12);
+        // mono to both
+        let (l, r) = fold(&[vec![0.5]], 1);
+        assert_eq!((l[0], r[0]), (0.5, 0.5));
+        // a group onto the masters at its level, no pan; its aux off its mono sum
+        let mut g = Group::new();
+        g.aux[1] = Aux { level_db: 0.0, pre: false, on: true };
+        let k = g.coefs();
+        assert_eq!((k[0], k[1]), (1.0, 1.0));
+        assert_eq!(k[AUX0 + 1], 1.0);
+        assert!(k[2..AUX0].iter().all(|x| *x == 0.0), "never onto the subs");
+        g.on = false;
+        assert!(g.coefs().iter().all(|x| *x == 0.0), "OFF: nothing post");
+        // its aux makes the aux's summing output
+        let w = dyn_wanted(&[], &[Group { flow: "x".into(), ..Group::new() }]);
+        assert!(w.iter().all(|x| !x), "nothing sent yet");
+        let mut g2 = Group::new();
+        g2.flow = "x".into();
+        g2.aux[3] = Aux { level_db: -6.0, pre: true, on: true };
+        assert!(dyn_wanted(&[], &[g2])[SUBS + 3]);
+        assert!(own_out("wbs-faders-master") && own_out("wbs-faders-a2") && !own_out("wbs-faders-sub") && !own_out("wbs-place-mix"));
     }
 
     #[test]
@@ -948,14 +1190,11 @@ mod tests {
     fn the_inserts() {
         assert_eq!(insert_module(0, 0), "M404");
         assert_eq!(insert_module(7, 0), "M404.8");
-        assert_eq!(insert_module(8, 0), "M464");
-        assert_eq!(insert_module(9, 0), "M464.2");
-        assert_eq!(insert_module(11, 0), "M464.4", "ST 12 its own filter");
-        assert_eq!(insert_module(10, 1), "M406B.3");
+        assert_eq!(insert_module(8, 0), "M404.9");
+        assert_eq!(insert_module(15, 0), "M404.16", "CH 16 its own filter");
         assert_eq!(insert_module(0, 1), "M466");
         assert_eq!(insert_module(3, 1), "M466.4");
-        assert_eq!(insert_module(8, 1), "M406B");
-        assert_eq!(insert_module(9, 1), "M406B.2");
+        assert_eq!(insert_module(9, 1), "M466.10");
         assert_eq!(rack_out("M406B.2"), "wbs-rack-m406b-2");
         assert_eq!(send_flow(0, 0), "wbs-faders-filt-1");
         assert_eq!(send_flow(9, 1), "wbs-faders-comp-10");
@@ -977,20 +1216,20 @@ mod tests {
         let s = Strip::new();
         assert!(s.on && !s.solo && s.m1 && s.m2 && s.subs.iter().all(|b| !b) && s.level_db == 0.0 && s.pan == 0.0);
         assert!(s.aux.iter().all(|a| a.level_db == -60.0 && !a.pre && a.on));
-        assert!(stereo(8) && stereo(9) && stereo(11) && !stereo(7));
+        assert!((0..STRIPS).all(|k| !stereo(k)), "sixteen mono");
     }
 
     #[test]
     fn summing_outputs_only_while_routed() {
         let mut v: Vec<Strip> = (0..3).map(|_| Strip::new()).collect();
-        assert!(dyn_wanted(&v).iter().all(|w| !w), "nothing routed, no summing outputs");
+        assert!(dyn_wanted(&v, &[]).iter().all(|w| !w), "nothing routed, no summing outputs");
         v[1].subs[2] = true;
         v[2].aux[1].level_db = -10.0;
-        let w = dyn_wanted(&v);
+        let w = dyn_wanted(&v, &[]);
         assert!(w[2] && !w[0] && !w[1], "SUB 3 only");
         assert!(w[SUBS + 1] && !w[SUBS], "AUX 2 only (its level above off)");
         v[2].aux[1].on = false;
-        assert!(!dyn_wanted(&v)[SUBS + 1], "AUX 2 off: no output");
+        assert!(!dyn_wanted(&v, &[])[SUBS + 1], "AUX 2 off: no output");
         assert_eq!(dyn_out(2).0, "wbs-faders-s3");
         assert_eq!(dyn_out(SUBS + 1), ("wbs-faders-a2".to_string(), "FADERS AUX 2".to_string()));
     }
