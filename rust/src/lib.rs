@@ -49,6 +49,11 @@
 //!                    dbfs: [channels]}] ×8
 //! POST /api/faders   {group: 1…8, flow?, level_db?, on?, m1?, m2?}
 //!                    {group: 1…8, aux: 1…4, level_db?, pre?, on?}
+//! THE AUX MASTERS (M479; user, 2026-12-09: "aux 1234 need an M479 aux summing module"): AUX 1 … 4 each a LEVEL
+//! (−60 off … +10 dB) and ON, after the sum, before the transmitters (wbs-faders-aux, wbs-faders-a<n>).
+//!
+//! GET  /api/faders   … aux_masters: [{level_db, on}] ×4
+//! POST /api/faders   {aux_master: 1…4, level_db?, on?}
 //! Kept in faders.json beside the log.
 
 mod plugin;
@@ -334,7 +339,23 @@ pub fn apply(l: &[f64], r: &[f64], c: &[[f64; NC]], buses: &mut [Vec<Vec<f64>>; 
     }
 }
 
+/// an AUX master (M479): its level and ON
+#[derive(Clone, Copy)]
+pub struct AuxMaster {
+    pub level_db: f64,
+    pub on: bool,
+}
+impl AuxMaster {
+    pub fn gain(&self) -> f64 {
+        if self.on { aux_gain(self.level_db) } else { 0.0 }
+    }
+}
+const AUX_MASTER0: AuxMaster = AuxMaster { level_db: 0.0, on: true };
+
 struct Rack {
+    aux_masters: [AuxMaster; 4],
+    /// the AUX masters' gains now (ramped)
+    aux_g: [f64; 4],
     strips: Vec<Strip>,
     groups: Vec<Group>,
     bus_peak: [Vec<f32>; 3],
@@ -348,7 +369,7 @@ struct Rack {
 
 fn rack() -> &'static Mutex<Rack> {
     static S: OnceLock<Mutex<Rack>> = OnceLock::new();
-    S.get_or_init(|| Mutex::new(Rack { strips: (0..STRIPS).map(|_| Strip::new()).collect(), groups: (0..GROUPS).map(|_| Group::new()).collect(), bus_peak: Default::default(), outs: Default::default(), dyn_outs: Default::default(), sends: (0..STRIPS).map(|_| Default::default()).collect(), error: String::new() }))
+    S.get_or_init(|| Mutex::new(Rack { aux_masters: [AUX_MASTER0; 4], aux_g: [1.0; 4], strips: (0..STRIPS).map(|_| Strip::new()).collect(), groups: (0..GROUPS).map(|_| Group::new()).collect(), bus_peak: Default::default(), outs: Default::default(), dyn_outs: Default::default(), sends: (0..STRIPS).map(|_| Default::default()).collect(), error: String::new() }))
 }
 
 static REV: AtomicU64 = AtomicU64::new(0);
@@ -396,7 +417,8 @@ pub fn status() -> Value {
                 "aux": g.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>(), "dbfs": d})
         })
         .collect();
-    json!({"channels": channels, "groups": groups, "buses": {"master": bus(0), "sub": bus(1), "aux": bus(2)}, "outs": outs, "error": r.error})
+    let aux_masters: Vec<Value> = r.aux_masters.iter().map(|a| json!({"level_db": a.level_db, "on": a.on})).collect();
+    json!({"channels": channels, "groups": groups, "aux_masters": aux_masters, "buses": {"master": bus(0), "sub": bus(1), "aux": bus(2)}, "outs": outs, "error": r.error})
 }
 
 fn num(d: &Map<String, Value>, k: &str, r: [f64; 2]) -> Result<Option<f64>, String> {
@@ -466,6 +488,22 @@ fn post_group(d: &Map<String, Value>) -> Result<Value, String> {
 pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
     if d.contains_key("group") {
         return post_group(d);
+    }
+    if let Some(a) = d.get("aux_master") {
+        let j = a.as_u64().filter(|n| (1..=4).contains(n)).ok_or("aux_master must be 1 … 4")? as usize - 1;
+        let lvl = num(d, "level_db", AUX_RANGE)?;
+        {
+            let mut r = lock(rack());
+            let m = &mut r.aux_masters[j];
+            if let Some(l) = lvl {
+                m.level_db = l;
+            }
+            if let Some(o) = d.get("on") {
+                m.on = wbs_pyshim::truthy(o);
+            }
+        }
+        save();
+        return Ok(status());
     }
     let k = d.get("ch").and_then(Value::as_u64).filter(|n| (1..=STRIPS as u64).contains(n)).ok_or("ch must be 1 … 16")? as usize - 1;
     let flow = match d.get("flow") {
@@ -852,7 +890,7 @@ fn worker() {
         {
             let mut r = lock(rack());
             let any_solo = r.strips.iter().any(|s| s.solo);
-            let Rack { strips, groups, sends, bus_peak, .. } = &mut *r;
+            let Rack { strips, groups, sends, .. } = &mut *r;
             // the sub-groups: each folded to stereo, summed at its level onto the masters and (mono) the auxes
             for (gi, blk) in blocks.iter().skip(STRIPS).enumerate() {
                 let Some(g) = groups.get_mut(gi) else { continue };
@@ -930,6 +968,18 @@ fn worker() {
                 peaks(&metered, &mut s.peak);
                 apply(l, rr, &c, &mut buses);
             }
+            // the AUX masters (M479), ramped
+            let Rack { aux_masters, aux_g, .. } = &mut *r;
+            for a in 0..4 {
+                let t = aux_masters[a].gain();
+                let mut g = aux_g[a];
+                for v in buses[2][a].iter_mut() {
+                    g += (t - g) * step;
+                    *v *= g;
+                }
+                aux_g[a] = g;
+            }
+            let bus_peak = &mut r.bus_peak;
             for (i, b) in buses.iter().enumerate() {
                 let f: Vec<Vec<f32>> = b.iter().map(|c| c.iter().map(|v| *v as f32).collect()).collect();
                 peaks(&f, &mut bus_peak[i]);
@@ -962,6 +1012,7 @@ fn save() {
         let r = lock(rack());
         json!({"channels": r.strips.iter().map(|s| json!({"flow": s.flow, "sens_db": s.sens_db, "filt": s.ins[0], "comp": s.ins[1], "level_db": s.level_db, "pan": s.pan, "push": s.push, "lift": s.lift, "on": s.on, "solo": s.solo, "m1": s.m1, "m2": s.m2,
             "subs": s.subs, "aux": s.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+            "aux_masters": r.aux_masters.iter().map(|a| json!({"level_db": a.level_db, "on": a.on})).collect::<Vec<_>>(),
             "groups": r.groups.iter().map(|g| json!({"flow": g.flow, "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
                 "aux": g.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>()})).collect::<Vec<_>>()})
     };
@@ -980,6 +1031,11 @@ fn restore() {
     let mut r = lock(rack());
     load_into(&v, &mut r.strips);
     load_groups(&v, &mut r.groups);
+    if let Some(a) = v.get("aux_masters").and_then(Value::as_array) {
+        for (j, y) in a.iter().take(4).enumerate() {
+            r.aux_masters[j] = AuxMaster { level_db: y.get("level_db").and_then(Value::as_f64).unwrap_or(0.0).clamp(AUX_RANGE[0], AUX_RANGE[1]), on: y.get("on").and_then(Value::as_bool).unwrap_or(true) };
+        }
+    }
 }
 
 /// The saved sub-groups (none in an older file).
