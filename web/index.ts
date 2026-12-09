@@ -10,6 +10,7 @@ import { faders, CHANNELS, SUBS, faderDb, FADER_OFF } from './faders';
 
 import { m470fHtml, auxRot, sensRot, names, levelOf, pgPos, depthOf, panOf, pushOf } from './M470F';
 import { placement, onPlacement, type PlaceLink } from '../../src/modules/venue/current';
+import { onState } from '../../src/state/statebase';
 import { installPgDefs } from '../../src/modules/pg-fader';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
 import { micPanelHtml, paintMicPanel, micClick, loadMics, tickMic, micPress } from './mic-panel';
@@ -37,6 +38,8 @@ export class FadersView {
     // channel n = the placement's position n: its name and level, the placement polled while the faders show
     this.follow();
     onPlacement(() => this.follow());
+    // a name or a tape changed in another window (the statebase)
+    onState(() => true, () => this.render());
     this.fromAddress();
     this.render();
     window.addEventListener('hashchange', () => this.fromAddress());
@@ -58,7 +61,7 @@ export class FadersView {
     this.el.addEventListener('dblclick', (e) => {
       const r = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-mf]');
       if (!r) return;
-      r.value = r.dataset.mf!.startsWith('aux') ? '-60' : r.dataset.mf === 'lvl' ? '1' : '0'; // PAN, PUSH centre, LIFT floor
+      r.value = r.dataset.mf!.startsWith('aux') ? '-60' : r.dataset.mf === 'lvl' ? '1' : '0'; // PAN, PUSH, PULL centre
       this.send(r, true);
     });
     this.el.addEventListener('click', (e) => {
@@ -100,7 +103,7 @@ export class FadersView {
     const n = +r.closest<HTMLElement>('[data-mf-mod]')!.dataset.mfMod!, k = r.dataset.mf!, v = k === 'lvl' ? faderDb(+r.value) : +r.value;
     if (k === 'lvl') r.closest<HTMLElement>('.pgf')?.style.setProperty('--pos', r.value);
     else if (k === 'pan' || k === 'push') r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${v * 135}deg`);
-    else if (k === 'lift') r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${v * 270 - 135}deg`);
+    else if (k === 'pull') r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${v * 135}deg`);
     else r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${k === 'sens' ? sensRot(v) : auxRot(v)}deg`);
     const id = `${n}:${k}`, t = performance.now();
     if (!now && t - (this.last.get(id) ?? 0) < 66) return;
@@ -115,7 +118,7 @@ export class FadersView {
       // the placement's position n moves with them (x, its depth)
       const p = placement();
       if (p) { const [x, y] = p.xy(n); p.setXY(n, k === 'pan' ? v : x, k === 'push' ? depthOf(v)! : y); }
-    } else if (k === 'lift') faders.set({ ch: n, lift: v });
+    } else if (k === 'pull') faders.set({ ch: n, pull: v });
     else if (aux) faders.set({ ch: n, aux: +aux[1], level_db: v });
     else if (k === 'sens') faders.set({ ch: n, sens_db: v });
   }
@@ -198,14 +201,14 @@ export class FadersView {
     this.lastFrame = now;
     // the placement's levels as they move (dragged on the map): the caps follow, not the one in the hand
     // every value as the TAP has it, so two windows on one TAP mirror each other (user, 2026-12-09: "say i have two
-    // windows... and one local core... they should be mirrored no?"): caps, PAN / PUSH, LIFT, SENS and the AUX knobs
+    // windows... and one local core... they should be mirrored no?"): caps, PAN / PUSH, PULL, SENS and the AUX knobs
     if (!this.held) {
       this.el.querySelectorAll<HTMLInputElement>('[data-mf-mod] input[data-mf]').forEach((r) => {
         const k = r.dataset.mf!, c = faders.ch(+r.closest<HTMLElement>('[data-mf-mod]')!.dataset.mfMod!), aux = /^aux(\d)$/.exec(k);
-        const v = k === 'lift' ? c.lift ?? 0 : k === 'sens' ? c.sens_db ?? 0 : aux ? c.aux[+aux[1] - 1]?.level_db : undefined;
+        const v = k === 'pull' ? c.pull ?? 0 : k === 'sens' ? c.sens_db ?? 0 : aux ? c.aux[+aux[1] - 1]?.level_db : undefined;
         if (v === undefined || +r.value === v) return;
         r.value = String(v);
-        r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${k === 'lift' ? v * 270 - 135 : k === 'sens' ? sensRot(v) : auxRot(v)}deg`);
+        r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${k === 'pull' ? v * 135 : k === 'sens' ? sensRot(v) : auxRot(v)}deg`);
       });
     }
     if (!this.held) {

@@ -16,6 +16,7 @@ import { racks } from '../../src/audio/engine/racks';
 import { shownFrames } from '../../src/modules/visible-loop';
 import { maskingTape, tapeStore, editTape, tapeBusy } from '../../src/modules/masking-tape';
 import { placement } from '../../src/modules/venue/current';
+import { onState } from '../../src/state/statebase';
 import { faders, GROUPS, FADER_OFF, AUX_OFF, AUX_MAX, faderDb, type Group } from './faders';
 import { esc, pgPos, auxRot, MF_SCALE, key, wink, winkRow, dB } from './M470F';
 
@@ -98,6 +99,7 @@ export class SummingView {
     faders.watch(this.el);
     racks.onChange(() => this.render());
     racks.watch(this.el);
+    onState(() => true, () => this.render());
     this.render();
     this.el.addEventListener('change', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-sg-group]');

@@ -28,7 +28,7 @@ export function levelOf(c: FaderCh): number {
   const v = p.level(c.ch);
   return v <= -60 ? FADER_OFF : Math.min(0, v);
 }
-/** PAN and PUSH as the placement's position n stands (x; its depth far … near as −1 … +1), else the channel's own */
+/** PAN and PUSH as the placement's position n stands (x; its depth closer … away as −1 … +1), else the channel's own */
 export function panOf(c: FaderCh): number {
   const p = placementLive();
   return p ? Math.max(-1, Math.min(1, p.xy(c.ch)[0])) : c.pan;
@@ -37,12 +37,12 @@ export function pushOf(c: FaderCh): number {
   const p = placementLive();
   if (!p) return c.push ?? 0;
   const [far, near] = p.depth, y = p.xy(c.ch)[1];
-  return Math.max(-1, Math.min(1, (2 * (y - far)) / (near - far) - 1));
+  return Math.max(-1, Math.min(1, 1 - (2 * (y - far)) / (near - far)));
 }
-/** a PUSH (−1 far … +1 near) → the placement's depth */
+/** a PUSH (−1 closer … +1 away: pushed away; user, 2026-12-09 "push away", "closer and away") → the placement's depth */
 export const depthOf = (push: number): number | null => {
   const p = placement();
-  return p ? p.depth[0] + ((push + 1) / 2) * (p.depth[1] - p.depth[0]) : null;
+  return p ? p.depth[0] + ((1 - push) / 2) * (p.depth[1] - p.depth[0]) : null;
 };
 const knob = (c: FaderCh, k: string, v: number, min: number, max: number, rot: number, label: string, title: string) =>
   `<div class="mf-pan-col"><div class="wr-pan mf-pan" style="--rot:${rot}deg">${ELMA_KNOB}
@@ -96,11 +96,12 @@ function faderPage(c: FaderCh): string {
     <!-- SOLO beside CH ON (user, 2026-12-09: "move solo beside ch on") -->
     <div class="mf-on-solo">${chOn(c)}${key('data-mf-key="solo"', !!c.solo, 'amber', 'SOLO', 'SOLO: while any channel is soloed, the masters and subs carry only the soloed ones')}</div>
     <!-- three knobs (user, 2026-12-09: "pan is left to right.... we need push that is depth far and near then LIFT this
-         is height of the sound", "3 knobs"): PAN and PUSH where the placement's position n stands, LIFT its height -->
+         is height of the sound", "3 knobs", "PAN PUSH and not lift PULL", "and pull up and pull down", "push away", "closer and
+         away"): PAN and PUSH where the placement's position n stands, PULL its height -->
     <div class="mf-knobs3">
     ${knob(c, 'pan', panOf(c), -1, 1, panOf(c) * 135, c.stereo ? 'BAL' : 'PAN', 'PAN: left … right (double-click: centre)')}
-    ${knob(c, 'push', pushOf(c), -1, 1, pushOf(c) * 135, 'PUSH', 'PUSH: depth, far … near (double-click: centre)')}
-    ${knob(c, 'lift', c.lift ?? 0, 0, 1, (c.lift ?? 0) * 270 - 135, 'LIFT', 'LIFT: the height of the sound, floor … up (double-click: floor)')}
+    ${knob(c, 'push', pushOf(c), -1, 1, pushOf(c) * 135, 'PUSH', 'PUSH: closer … away (double-click: centre)')}
+    ${knob(c, 'pull', c.pull ?? 0, -1, 1, (c.pull ?? 0) * 135, 'PULL', 'PULL: the height of the sound, pull down … pull up (double-click: level)')}
     </div>
     </div>
     <div class="mf-fm">
