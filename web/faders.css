@@ -81,7 +81,7 @@
 .mf-wink:not(:disabled):active { transform: translateY(2px); box-shadow: 0 1px 0 #000, 0 2px 3px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(214, 205, 192, 0.5); }
 .mf-wink:disabled { cursor: default; }
 .mf-foot-keys > .mf-key { width: 30px; height: 30px; }
-.mf-name { flex: none; width: 98%; height: 34px; margin: 5px auto 0; font-size: 12px; display: flex; align-items: center; justify-content: center; } /* the tape itself: masking-tape.css; two lines */
+.mf-name { flex: none; width: 100%; height: 46px; margin: 5px auto 0; font-size: 16px; display: flex; align-items: center; justify-content: center; } /* the tape itself: masking-tape.css; two lines; larger (user, 2026-12-09: "tape should be larger") */
 .mf-sens { display: flex; flex-direction: column; align-items: center; gap: 1px; margin-top: 4px; }
 .mf-sens .mf-auxknob { width: 34px; height: 34px; }
 .mf-sens .mf-auxknob .wr-elma { width: 34px; height: 34px; }
