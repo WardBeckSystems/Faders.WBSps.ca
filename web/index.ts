@@ -8,8 +8,8 @@ import { racks } from '../../src/audio/engine/racks';
 import { shownFrames } from '../../src/modules/visible-loop';
 import { faders, CHANNELS, SUBS, faderDb, FADER_OFF } from './faders';
 
-import { m470fHtml, auxRot, sensRot, names, levelOf, pgPos, depthOf, panOf, pushOf } from './M470F';
-import { placement, onPlacement, type PlaceLink } from '../../src/modules/venue/current';
+import { m470fHtml, auxRot, sensRot, names, levelOf, pgPos, depthOf, panOf, pushOf, pullOf } from './M470F';
+import { placement, placementLive, onPlacement, type PlaceLink } from '../../src/modules/venue/current';
 import { onState } from '../../src/state/statebase';
 import { installPgDefs } from '../../src/modules/pg-fader';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
@@ -118,7 +118,7 @@ export class FadersView {
       // the placement's position n moves with them (x, its depth)
       const p = placement();
       if (p) { const [x, y] = p.xy(n); p.setXY(n, k === 'pan' ? v : x, k === 'push' ? depthOf(v)! : y); }
-    } else if (k === 'pull') faders.set({ ch: n, pull: v });
+    } else if (k === 'pull') { faders.set({ ch: n, pull: v }); placementLive()?.setZ?.(n, v); }
     else if (aux) faders.set({ ch: n, aux: +aux[1], level_db: v });
     else if (k === 'sens') faders.set({ ch: n, sens_db: v });
   }
@@ -205,7 +205,7 @@ export class FadersView {
     if (!this.held) {
       this.el.querySelectorAll<HTMLInputElement>('[data-mf-mod] input[data-mf]').forEach((r) => {
         const k = r.dataset.mf!, c = faders.ch(+r.closest<HTMLElement>('[data-mf-mod]')!.dataset.mfMod!), aux = /^aux(\d)$/.exec(k);
-        const v = k === 'pull' ? c.pull ?? 0 : k === 'sens' ? c.sens_db ?? 0 : aux ? c.aux[+aux[1] - 1]?.level_db : undefined;
+        const v = k === 'pull' ? pullOf(c) : k === 'sens' ? c.sens_db ?? 0 : aux ? c.aux[+aux[1] - 1]?.level_db : undefined;
         if (v === undefined || +r.value === v) return;
         r.value = String(v);
         r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${k === 'pull' ? v * 135 : k === 'sens' ? sensRot(v) : auxRot(v)}deg`);

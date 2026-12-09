@@ -33,6 +33,12 @@ export function panOf(c: FaderCh): number {
   const p = placementLive();
   return p ? Math.max(-1, Math.min(1, p.xy(c.ch)[0])) : c.pan;
 }
+/** PULL as the placement's position n stands (its height, the 3D STAGE), else the channel's own */
+export function pullOf(c: FaderCh): number {
+  const p = placementLive();
+  return p?.z ? p.z(c.ch) : c.pull ?? 0;
+}
+
 export function pushOf(c: FaderCh): number {
   const p = placementLive();
   if (!p) return c.push ?? 0;
@@ -101,7 +107,7 @@ function faderPage(c: FaderCh): string {
     <div class="mf-knobs3">
     ${knob(c, 'pan', panOf(c), -1, 1, panOf(c) * 135, c.stereo ? 'BAL' : 'PAN', 'PAN: left … right (double-click: centre)')}
     ${knob(c, 'push', pushOf(c), -1, 1, pushOf(c) * 135, 'PUSH', 'PUSH: closer … away (double-click: centre)')}
-    ${knob(c, 'pull', c.pull ?? 0, -1, 1, (c.pull ?? 0) * 135, 'PULL', 'PULL: the height of the sound, pull down … pull up (double-click: level)')}
+    ${knob(c, 'pull', pullOf(c), -1, 1, pullOf(c) * 135, 'PULL', 'PULL: the height of the sound, pull down … pull up (double-click: level)')}
     </div>
     </div>
     <div class="mf-fm">
