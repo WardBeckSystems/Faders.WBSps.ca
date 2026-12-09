@@ -18,6 +18,8 @@ export interface FaderCh {
   m1: boolean; m2: boolean; subs: boolean[]; aux: Aux[]; dbfs: number[]; solo?: boolean;
   /** the input SENSITIVITY trim, dB; the FILTER and COMPRESSOR inserts in (filtId / compId) */
   sens_db?: number; filt?: boolean; comp?: boolean;
+  /** PUSH depth −1 far … +1 near, LIFT height 0 … 1 */
+  push?: number; lift?: number;
 }
 export interface Bus { flow: string; dbfs: number[] }
 /** an M473 sub-group: a flow of any width, its level and ON onto M1 / M2 (folded to stereo) and the four AUX */

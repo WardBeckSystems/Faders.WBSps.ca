@@ -8,7 +8,7 @@ import { racks } from '../../src/audio/engine/racks';
 import { shownFrames } from '../../src/modules/visible-loop';
 import { faders, CHANNELS, SUBS, faderDb, FADER_OFF } from './faders';
 
-import { m470fHtml, auxRot, sensRot, names, levelOf, pgPos } from './M470F';
+import { m470fHtml, auxRot, sensRot, names, levelOf, pgPos, depthOf, panOf, pushOf } from './M470F';
 import { placement, onPlacement, type PlaceLink } from '../../src/modules/venue/current';
 import { installPgDefs } from '../../src/modules/pg-fader';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
@@ -58,7 +58,7 @@ export class FadersView {
     this.el.addEventListener('dblclick', (e) => {
       const r = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-mf]');
       if (!r) return;
-      r.value = r.dataset.mf!.startsWith('aux') ? '-60' : r.dataset.mf === 'lvl' ? '1' : '0';
+      r.value = r.dataset.mf!.startsWith('aux') ? '-60' : r.dataset.mf === 'lvl' ? '1' : '0'; // PAN, PUSH centre, LIFT floor
       this.send(r, true);
     });
     this.el.addEventListener('click', (e) => {
@@ -99,7 +99,8 @@ export class FadersView {
     // the fader's range is where the cap sits (0 … 1), its level read off the P&G taper (faders.ts faderDb)
     const n = +r.closest<HTMLElement>('[data-mf-mod]')!.dataset.mfMod!, k = r.dataset.mf!, v = k === 'lvl' ? faderDb(+r.value) : +r.value;
     if (k === 'lvl') r.closest<HTMLElement>('.pgf')?.style.setProperty('--pos', r.value);
-    else if (k === 'pan') r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${v * 135}deg`);
+    else if (k === 'pan' || k === 'push') r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${v * 135}deg`);
+    else if (k === 'lift') r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${v * 270 - 135}deg`);
     else r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${k === 'sens' ? sensRot(v) : auxRot(v)}deg`);
     const id = `${n}:${k}`, t = performance.now();
     if (!now && t - (this.last.get(id) ?? 0) < 66) return;
@@ -109,7 +110,12 @@ export class FadersView {
       faders.set({ ch: n, level_db: v });
       placement()?.setLevel(n, v <= FADER_OFF ? -60 : v);
     }
-    else if (k === 'pan') faders.set({ ch: n, pan: v });
+    else if (k === 'pan' || k === 'push') {
+      faders.set({ ch: n, [k]: v });
+      // the placement's position n moves with them (x, its depth)
+      const p = placement();
+      if (p) { const [x, y] = p.xy(n); p.setXY(n, k === 'pan' ? v : x, k === 'push' ? depthOf(v)! : y); }
+    } else if (k === 'lift') faders.set({ ch: n, lift: v });
     else if (aux) faders.set({ ch: n, aux: +aux[1], level_db: v });
     else if (k === 'sens') faders.set({ ch: n, sens_db: v });
   }
@@ -199,6 +205,12 @@ export class FadersView {
           const r = g.querySelector<HTMLInputElement>('input[data-mf="lvl"]');
           if (r) r.value = at;
         }
+      });
+      // PAN and PUSH where the position stands (dragged on the map)
+      this.el.querySelectorAll<HTMLInputElement>('[data-mf-mod] input[data-mf="pan"], [data-mf-mod] input[data-mf="push"]').forEach((r) => {
+        const c = faders.ch(+r.closest<HTMLElement>('[data-mf-mod]')!.dataset.mfMod!), v = r.dataset.mf === 'pan' ? panOf(c) : pushOf(c), rot = `${(v * 135).toFixed(1)}deg`;
+        const k = r.closest<HTMLElement>('.wr-pan');
+        if (k && k.style.getPropertyValue('--rot') !== rot) { k.style.setProperty('--rot', rot); r.value = String(v); }
       });
     }
     if (faders.stamp === this.stamp) return;

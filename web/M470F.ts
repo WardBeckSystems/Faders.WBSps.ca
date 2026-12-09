@@ -28,6 +28,27 @@ export function levelOf(c: FaderCh): number {
   const v = p.level(c.ch);
   return v <= -60 ? FADER_OFF : Math.min(0, v);
 }
+/** PAN and PUSH as the placement's position n stands (x; its depth far … near as −1 … +1), else the channel's own */
+export function panOf(c: FaderCh): number {
+  const p = placement();
+  return p ? Math.max(-1, Math.min(1, p.xy(c.ch)[0])) : c.pan;
+}
+export function pushOf(c: FaderCh): number {
+  const p = placement();
+  if (!p) return c.push ?? 0;
+  const [far, near] = p.depth, y = p.xy(c.ch)[1];
+  return Math.max(-1, Math.min(1, (2 * (y - far)) / (near - far) - 1));
+}
+/** a PUSH (−1 far … +1 near) → the placement's depth */
+export const depthOf = (push: number): number | null => {
+  const p = placement();
+  return p ? p.depth[0] + ((push + 1) / 2) * (p.depth[1] - p.depth[0]) : null;
+};
+const knob = (c: FaderCh, k: string, v: number, min: number, max: number, rot: number, label: string, title: string) =>
+  `<div class="mf-pan-col"><div class="wr-pan mf-pan" style="--rot:${rot}deg">${ELMA_KNOB}
+      <input type="range" class="wr-mix-pan" data-mf="${k}" min="${min}" max="${max}" step="0.05" value="${v}" aria-label="${esc(`${c.ch} ${label}`)}" title="${esc(title)}"${faders.online ? '' : ' disabled'}></div>
+    <span class="mf-lbl">${label}</span></div>`;
+
 /** Channel n's name: the placement's position n, else CH n */
 export const chName = (n: number): string => placement()?.name(n) || `CH ${n}`;
 
@@ -73,10 +94,12 @@ function faderPage(c: FaderCh): string {
          the left of the BAL knob on the 470F") -->
     <div class="mf-pan-row">
     ${chOn(c)}
-    <div class="mf-pan-col">
-    <div class="wr-pan mf-pan" style="--rot:${c.pan * 135}deg">${ELMA_KNOB}
-      <input type="range" class="wr-mix-pan" data-mf="pan" min="-1" max="1" step="0.05" value="${c.pan}" aria-label="${esc(`${c.ch} ${c.stereo ? 'balance' : 'pan'}`)}" title="${c.stereo ? 'BALANCE' : 'PAN'} (double-click: centre)"${faders.online ? '' : ' disabled'}></div>
-    <span class="mf-lbl">${c.stereo ? 'BAL' : 'PAN'}</span>
+    <!-- three knobs (user, 2026-12-09: "pan is left to right.... we need push that is depth far and near then LIFT this
+         is height of the sound", "3 knobs"): PAN and PUSH where the placement's position n stands, LIFT its height -->
+    <div class="mf-knobs3">
+    ${knob(c, 'pan', panOf(c), -1, 1, panOf(c) * 135, c.stereo ? 'BAL' : 'PAN', 'PAN: left … right (double-click: centre)')}
+    ${knob(c, 'push', pushOf(c), -1, 1, pushOf(c) * 135, 'PUSH', 'PUSH: depth, far … near (double-click: centre)')}
+    ${knob(c, 'lift', c.lift ?? 0, 0, 1, (c.lift ?? 0) * 270 - 135, 'LIFT', 'LIFT: the height of the sound, floor … up (double-click: floor)')}
     </div>
     </div>
     <div class="mf-fm">
