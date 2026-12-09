@@ -36,7 +36,9 @@ export function panOf(c: FaderCh): number {
 /** PULL as the placement's position n stands (its height, the 3D STAGE), else the channel's own */
 export function pullOf(c: FaderCh): number {
   const p = placementLive();
-  return p?.z ? p.z(c.ch) : c.pull ?? 0;
+  // the knob turned past half way brings it down (user, 2026-12-09: "when past 50 % pull it should then start coming
+  // downwards instead of upwards"): the knob is the height turned over, left of centre up, right of it down
+  return p?.z ? -p.z(c.ch) : c.pull ?? 0;
 }
 
 export function pushOf(c: FaderCh): number {
@@ -107,7 +109,7 @@ function faderPage(c: FaderCh): string {
     <div class="mf-knobs3">
     ${knob(c, 'pan', panOf(c), -1, 1, panOf(c) * 135, c.stereo ? 'BAL' : 'PAN', 'PAN: left … right (double-click: centre)')}
     ${knob(c, 'push', pushOf(c), -1, 1, pushOf(c) * 135, 'PUSH', 'PUSH: closer … away (double-click: centre)')}
-    ${knob(c, 'pull', pullOf(c), -1, 1, pullOf(c) * 135, 'PULL', 'PULL: the height of the sound, pull down … pull up (double-click: level)')}
+    ${knob(c, 'pull', pullOf(c), -1, 1, pullOf(c) * 135, 'PULL', 'PULL: the height of the sound, left: pulled up off the floor, past half way: down (double-click: level)')}
     </div>
     </div>
     <div class="mf-fm">

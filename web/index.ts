@@ -118,7 +118,7 @@ export class FadersView {
       // the placement's position n moves with them (x, its depth)
       const p = placement();
       if (p) { const [x, y] = p.xy(n); p.setXY(n, k === 'pan' ? v : x, k === 'push' ? depthOf(v)! : y); }
-    } else if (k === 'pull') { faders.set({ ch: n, pull: v }); placementLive()?.setZ?.(n, v); }
+    } else if (k === 'pull') { faders.set({ ch: n, pull: v }); placementLive()?.setZ?.(n, -v); }
     else if (aux) faders.set({ ch: n, aux: +aux[1], level_db: v });
     else if (k === 'sens') faders.set({ ch: n, sens_db: v });
   }
