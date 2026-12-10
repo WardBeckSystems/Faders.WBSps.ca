@@ -30,6 +30,7 @@ impl Plugin for FadersPlugin {
 pub fn plug() {
     wbs_plugin::register(&FadersPlugin);
     wbs_plugin::path::provide(hop);
+    wbs_plugin::params::declare(params());
     // the rack receives and transmits once the MXL engine is up
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(3));
@@ -113,4 +114,73 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
         return Some(h.step(format!("{out}: nothing assigned")));
     }
     Some(h.step(strips.join("; ")).step(format!("Summed onto {out}{}", if solo { " (SOLO: the soloed strips only)" } else { "" })))
+}
+
+/// Every parameter of the rack, for the registry (wbs_plugin::params: IS-07, IS-12, the API card, LOGIC): each strip
+/// (faders/<n>/…), its AUX sends (faders/<n>/aux/<k>/…), its SUB keys (faders/<n>/sub/<k>), the sub-groups
+/// (faders/group/<n>/…) and the AUX masters (faders/aux/<k>/…).
+pub fn params() -> Vec<wbs_plugin::params::Param> {
+    use wbs_plugin::params::Param;
+    const M: &str = "faders";
+    const A: &str = "/api/faders";
+    let (f, x, s) = (crate::FADER_RANGE, crate::AUX_RANGE, crate::SENS_RANGE);
+    let mut v = Vec::new();
+    for n in 1..=crate::STRIPS {
+        let (i, p, l) = (n - 1, format!("faders/{n}"), format!("FADERS {n}"));
+        let ch = |key: &str| format!(r#"{{"ch": {n}, "{key}": $v}}"#);
+        v.push(Param::number(M, format!("{p}/level"), format!("{l} · LEVEL"), f[0], f[1], "dB", 0.1).read(A, format!("/channels/{i}/level_db")).write(A, ch("level_db")).on_air());
+        v.push(Param::boolean(M, format!("{p}/on"), format!("{l} · CH ON")).read(A, format!("/channels/{i}/on")).write(A, ch("on")).on_air());
+        v.push(Param::boolean(M, format!("{p}/solo"), format!("{l} · SOLO")).read(A, format!("/channels/{i}/solo")).write(A, ch("solo")).on_air());
+        v.push(Param::number(M, format!("{p}/pan"), format!("{l} · PAN"), -1.0, 1.0, "", 0.01).read(A, format!("/channels/{i}/pan")).write(A, ch("pan")));
+        v.push(Param::number(M, format!("{p}/sens"), format!("{l} · SENSITIVITY"), s[0], s[1], "dB", 0.1).read(A, format!("/channels/{i}/sens_db")).write(A, ch("sens_db")));
+        v.push(Param::boolean(M, format!("{p}/filt"), format!("{l} · FILTER INSERT")).read(A, format!("/channels/{i}/filt")).write(A, ch("filt")));
+        v.push(Param::boolean(M, format!("{p}/comp"), format!("{l} · COMPRESSOR INSERT")).read(A, format!("/channels/{i}/comp")).write(A, ch("comp")));
+        v.push(Param::boolean(M, format!("{p}/m1"), format!("{l} · MASTER 1")).read(A, format!("/channels/{i}/m1")).write(A, ch("m1")).on_air());
+        v.push(Param::boolean(M, format!("{p}/m2"), format!("{l} · MASTER 2")).read(A, format!("/channels/{i}/m2")).write(A, ch("m2")).on_air());
+        v.push(Param::text(M, format!("{p}/input"), format!("{l} · INPUT")).read(A, format!("/channels/{i}/flow")).write(A, ch("flow")).on_air());
+        for k in 1..=crate::SUBS {
+            v.push(Param::boolean(M, format!("{p}/sub/{k}"), format!("{l} · SUB {k}")).read(A, format!("/channels/{i}/subs/{}", k - 1)).write(A, format!(r#"{{"ch": {n}, "subs": {{"{k}": $v}}}}"#)));
+        }
+        for k in 1..=4 {
+            let aux = |key: &str| format!(r#"{{"ch": {n}, "aux": {k}, "{key}": $v}}"#);
+            let (ap, al, ar) = (format!("{p}/aux/{k}"), format!("{l} · AUX {k}"), format!("/channels/{i}/aux/{}", k - 1));
+            v.push(Param::number(M, format!("{ap}/level"), format!("{al} · LEVEL"), x[0], x[1], "dB", 0.1).read(A, format!("{ar}/level_db")).write(A, aux("level_db")));
+            v.push(Param::boolean(M, format!("{ap}/on"), format!("{al} · ON")).read(A, format!("{ar}/on")).write(A, aux("on")));
+            v.push(Param::boolean(M, format!("{ap}/pre"), format!("{al} · PRE")).read(A, format!("{ar}/pre")).write(A, aux("pre")));
+        }
+    }
+    for n in 1..=crate::SUBS {
+        let (i, p, l) = (n - 1, format!("faders/group/{n}"), format!("M473 SUB {n}"));
+        let g = |key: &str| format!(r#"{{"group": {n}, "{key}": $v}}"#);
+        v.push(Param::number(M, format!("{p}/level"), format!("{l} · LEVEL"), f[0], f[1], "dB", 0.1).read(A, format!("/groups/{i}/level_db")).write(A, g("level_db")).on_air());
+        v.push(Param::boolean(M, format!("{p}/on"), format!("{l} · ON")).read(A, format!("/groups/{i}/on")).write(A, g("on")).on_air());
+        v.push(Param::boolean(M, format!("{p}/m1"), format!("{l} · MASTER 1")).read(A, format!("/groups/{i}/m1")).write(A, g("m1")).on_air());
+        v.push(Param::boolean(M, format!("{p}/m2"), format!("{l} · MASTER 2")).read(A, format!("/groups/{i}/m2")).write(A, g("m2")).on_air());
+    }
+    for k in 1..=4 {
+        let (i, p, l) = (k - 1, format!("faders/aux/{k}"), format!("M479 AUX {k}"));
+        let a = |key: &str| format!(r#"{{"aux_master": {k}, "{key}": $v}}"#);
+        v.push(Param::number(M, format!("{p}/level"), format!("{l} · LEVEL"), x[0], x[1], "dB", 0.1).read(A, format!("/aux_masters/{i}/level_db")).write(A, a("level_db")).on_air());
+        v.push(Param::boolean(M, format!("{p}/on"), format!("{l} · ON")).read(A, format!("/aux_masters/{i}/on")).write(A, a("on")).on_air());
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_parameter_reads_a_value_and_its_body_parses() {
+        let st = crate::status();
+        let ps = super::params();
+        assert!(ps.iter().any(|p| p.path == "faders/3/level"));
+        for p in &ps {
+            let (_, ptr) = p.get.as_ref().unwrap();
+            assert!(st.pointer(ptr).is_some(), "{} reads nothing at {ptr}", p.path);
+            let probe = match &p.kind {
+                wbs_plugin::params::Kind::Text => serde_json::json!(""),
+                _ => serde_json::json!(0),
+            };
+            p.body(&probe).unwrap_or_else(|e| panic!("{e}"));
+        }
+    }
 }

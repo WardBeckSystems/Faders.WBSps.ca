@@ -37,7 +37,7 @@
 //!                    pre, on}] ×4, dbfs}] ×16, groups,  buses: {master|sub|aux: {flow, dbfs}},
 //!                    outs: [{flow, label, bus: "sub"|"aux", n}] (the summing outputs made now), error}
 //! POST /api/faders   {ch: 1…16, flow?, sens_db?, filt?, comp?, level_db?, pan?, push?, pull?, on?, solo?, m1?, m2?,
-//!                    subs?: [bool ×8]}
+//!                    subs?: [bool ×8] | {"n": bool}}
 //!                    {ch: 1…16, aux: 1…4, level_db?, pre?, on?}
 //! THE SUB-GROUPS (M473, the SUMMING tab; user, 2026-12-09: "this is a sub group module summing point", "busses can
 //! be however big into a sub group", "it can route to the masters and auxes"): eight summing points. M473 n takes the console's
@@ -544,10 +544,18 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
         let subs = match d.get("subs") {
             None => None,
             Some(v) => {
-                let a = v.as_array().ok_or("subs must be [bool ×8]")?;
                 let mut s = lock(rack()).strips[k].subs;
-                for (i, b) in a.iter().take(SUBS).enumerate() {
-                    s[i] = wbs_pyshim::truthy(b);
+                // [bool ×8], or {"n": bool} for SUB n alone (the parameter registry sets one key at a time)
+                if let Some(o) = v.as_object() {
+                    for (n, b) in o {
+                        let i = n.parse::<usize>().ok().filter(|n| (1..=SUBS).contains(n)).ok_or("subs {n: bool}: n is 1 … 8")?;
+                        s[i - 1] = wbs_pyshim::truthy(b);
+                    }
+                } else {
+                    let a = v.as_array().ok_or("subs must be [bool ×8] or {n: bool}")?;
+                    for (i, b) in a.iter().take(SUBS).enumerate() {
+                        s[i] = wbs_pyshim::truthy(b);
+                    }
                 }
                 Some(s)
             }
