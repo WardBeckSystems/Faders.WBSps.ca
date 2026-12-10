@@ -4,8 +4,10 @@
  * means there is M473 module needed", "this is a sub group module summing point", "busses can be however big into a
  * sub group", "it can route to the masters and auxes"). The TAP sums (Faders.WBSps.ca/rust, /api/faders {group}).
  *
- * Each M473, top to foot: the red input selector (any flow of any width: the placement's mix, a SUB, a PRE-MIX bus …;
- * never the rack's own masters or auxes), M1 · M2 onto the masters (folded to stereo: 4.0 and 5.1 by the ITU fold), the
+ * Each M473 n takes the console's SUB n directly, in the TAP's own mix (user, 2026-12-09: "the M473 should be getting
+ * their inputs from the console busses", "as direct as possible": never out to the network and back). Top to foot: the
+ * red selector (SUB n alone, or a flow of any width summed in beside it: the placement's mix, a PRE-MIX bus …; never
+ * the rack's own outputs), M1 · M2 onto the masters (folded to stereo: 4.0 and 5.1 by the ITU fold), the
  * four AUX sends as the M470R's (ON, PRE / PST, level; off its mono sum), the P&G fader with a meter bar per channel,
  * ON, and its masking tape. Sub-group 1 starts on the placement's mix.
  */
@@ -23,14 +25,14 @@ import { esc, pgPos, auxRot, MF_SCALE, key, wink, winkRow, dB } from './M470F';
 /** the sub-groups' names on their tapes, kept in this browser */
 const names = tapeStore('xtm.summing');
 
-/** the rack's own masters and auxes (a loop) are never offered */
-const ownOut = (id: string) => id === 'wbs-faders-master' || id === 'wbs-faders-aux' || /^wbs-faders-a\d$/.test(id) || /^wbs-faders-(filt|comp)-/.test(id);
+/** the rack's own outputs (a loop; SUB n is already wired in directly) are never offered */
+const ownOut = (id: string) => /^wbs-faders-(master|sub|aux|s\d|a\d)$/.test(id) || /^wbs-faders-(filt|comp)-/.test(id);
 
 function pick(g: Group): string {
   const opts = racks.flows.filter((f) => !ownOut(f.id))
     .map((f) => `<option value="${esc(f.id)}"${f.id === g.flow ? ' selected' : ''} title="${esc(`${f.domain} · ${f.channels} ch`)}">${esc(f.label)} (${f.channels})</option>`).join('');
   const lost = g.flow && !racks.flows.some((f) => f.id === g.flow) ? `<option value="${esc(g.flow)}" selected>${esc(g.label || g.flow)}</option>` : '';
-  return `<select class="ir-rx-pick mf-pick" data-sg-group="${g.group}" data-dm-cols="8" data-dm-rows="2" aria-label="${esc(`SUB GROUP ${g.group} source`)}"${faders.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it does the summing"'}><option value="">${faders.online ? `GROUP ${g.group} —` : 'no TAP'}</option>${lost}${opts}</select>`;
+  return `<select class="ir-rx-pick mf-pick" data-sg-group="${g.group}" data-dm-cols="8" data-dm-rows="2" aria-label="${esc(`SUB GROUP ${g.group}: SUB ${g.group} direct, plus a flow`)}" title="${esc(`SUB ${g.group} comes in directly; pick a flow to sum in beside it`)}"${faders.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it does the summing"'}><option value="">${faders.online ? `SUB ${g.group}` : 'no TAP'}</option>${lost}${opts}</select>`;
 }
 
 /** one bar per channel of its bus, however many */
