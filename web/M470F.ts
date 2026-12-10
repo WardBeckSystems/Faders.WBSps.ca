@@ -34,7 +34,7 @@ export function panOf(c: FaderCh): number {
   const p = placementLive();
   return p ? Math.max(-1, Math.min(1, p.xy(c.ch)[0])) : c.pan;
 }
-/** PULL as the placement's position n stands (its height, the 3D STAGE), else the channel's own */
+/** PICK as the placement's position n stands (its height, the 3D STAGE), else the channel's own */
 export function pullOf(c: FaderCh): number {
   const p = placementLive();
   // the knob turned past half way brings it down (user, 2026-12-09: "when past 50 % pull it should then start coming
@@ -106,11 +106,11 @@ function faderPage(c: FaderCh): string {
     <div class="mf-on-solo">${chOn(c)}${key('data-mf-key="solo"', !!c.solo, 'amber', 'SOLO', 'SOLO: while any channel is soloed, the masters and subs carry only the soloed ones')}</div>
     <!-- three knobs (user, 2026-12-09: "pan is left to right.... we need push that is depth far and near then LIFT this
          is height of the sound", "3 knobs", "PAN PUSH and not lift PULL", "and pull up and pull down", "push away", "closer and
-         away"): PAN and PUSH where the placement's position n stands, PULL its height -->
+         away"): PAN and PUSH where the placement's position n stands, PICK its height (was PULL, 2026-12-10) -->
     <div class="mf-knobs3">
     ${knob(c, 'pan', panOf(c), -1, 1, panOf(c) * 135, c.stereo ? 'BAL' : 'PAN', 'PAN: left … right (double-click: centre)')}
     ${knob(c, 'push', pushOf(c), -1, 1, pushOf(c) * 135, 'PUSH', 'PUSH: closer … away (double-click: centre)')}
-    ${knob(c, 'pull', pullOf(c), -1, 1, pullOf(c) * 135, 'PULL', 'PULL: the height of the sound, left: pulled up off the floor, past half way: down (double-click: level)')}
+    ${knob(c, 'pull', pullOf(c), -1, 1, pullOf(c) * 135, 'PICK', 'PICK: the height of the sound, left: pulled up off the floor, past half way: down (double-click: level)')}
     </div>
     </div>
     <div class="mf-fm" data-strip-meter="${c.ch}">

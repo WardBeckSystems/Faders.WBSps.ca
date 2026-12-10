@@ -60,7 +60,7 @@ export class FadersView {
     this.el.addEventListener('dblclick', (e) => {
       const r = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-mf]');
       if (!r) return;
-      r.value = r.dataset.mf!.startsWith('aux') ? '-60' : r.dataset.mf === 'lvl' ? '1' : '0'; // PAN, PUSH, PULL centre
+      r.value = r.dataset.mf!.startsWith('aux') ? '-60' : r.dataset.mf === 'lvl' ? '1' : '0'; // PAN, PUSH, PICK centre
       this.send(r, true);
     });
     this.el.addEventListener('click', (e) => {
@@ -201,7 +201,7 @@ export class FadersView {
     this.lastFrame = now;
     // the placement's levels as they move (dragged on the map): the caps follow, not the one in the hand
     // every value as the TAP has it, so two windows on one TAP mirror each other (user, 2026-12-09: "say i have two
-    // windows... and one local core... they should be mirrored no?"): caps, PAN / PUSH, PULL, SENS and the AUX knobs
+    // windows... and one local core... they should be mirrored no?"): caps, PAN / PUSH, PICK, SENS and the AUX knobs
     if (!this.held) {
       this.el.querySelectorAll<HTMLInputElement>('[data-mf-mod] input[data-mf]').forEach((r) => {
         const k = r.dataset.mf!, c = faders.ch(+r.closest<HTMLElement>('[data-mf-mod]')!.dataset.mfMod!), aux = /^aux(\d)$/.exec(k);
