@@ -15,10 +15,8 @@ import { installPgDefs } from '../../src/modules/pg-fader';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
 import { micPanelHtml, paintMicPanel, micClick, loadMics, tickMic, micPress } from './mic-panel';
 
-/** Two racks showing (APK.audio, quadrants): ROUTE opens the ROUTE rack in the other one (lower-unit-switcher.ts) */
-const twoRacks = () => document.documentElement.classList.contains('xtm-apk') || document.documentElement.classList.contains('xtm-quad');
-
 export class FadersView {
+  /** the channels turned over from the rack's own page (FADER here, ROUTE in the ROUTE rack) */
   private route = new Set<number>();
   private held = false;      // a fader or knob in the hand: not drawn over
   private stamp = -1;
@@ -74,10 +72,8 @@ export class FadersView {
       if (!b || !mod) return;
       const n = +mod.dataset.mfMod!, k = b.dataset.mfKey!, c = faders.ch(n);
       if (k === 'page') {
-        // two racks: the ROUTE rack opens in the other one, the FADER key there closes it
-        const w = window as unknown as { xtmBeside?: (v: string, beside: string) => boolean; xtmRackBack?: (v: string) => void };
-        if (this.routeRack) { w.xtmRackBack?.('fadersroute'); return; }
-        if (twoRacks() && w.xtmBeside?.('fadersroute', 'faders')) return;
+        // only that channel turns over (user, 2026-12-09: "when a fader or router is push only that channel should show
+        // up as a router the whole pannel should not change"): in either rack, never the other rack opened or closed
         if (!this.route.delete(n)) this.route.add(n);
         this.render();
         return;
@@ -181,7 +177,7 @@ export class FadersView {
       this.stamp = -1;
       return;
     }
-    const mods = Array.from({ length: CHANNELS }, (_, i) => m470fHtml(i + 1, this.routeRack || this.route.has(i + 1))).join('');
+    const mods = Array.from({ length: CHANNELS }, (_, i) => m470fHtml(i + 1, this.routeRack !== this.route.has(i + 1))).join('');
     this.el.innerHTML = `<div class="wbs-bay mf-bay">${mods}</div>`;
     this.stamp = -1;
     // the key just pressed carries on its wink where it was (faders.css .mf-wink-now)
