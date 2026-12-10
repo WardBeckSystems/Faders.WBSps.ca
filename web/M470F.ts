@@ -79,7 +79,7 @@ export const MF_SCALE = `<span class="pgf-scale" aria-hidden="true">${MF_MARKS.m
 function pick(c: FaderCh): string {
   // never the rack's own outputs (MASTER, SUB, AUX, each SUB / AUX summing output, the insert sends)
   const opts = racks.flows.filter((f) => !OWN.includes(f.id) && !f.id.startsWith('wbs-faders-'))
-    .map((f) => `<option value="${esc(f.id)}"${f.id === c.flow ? ' selected' : ''} title="${esc(`${f.domain} · ${f.channels} ch`)}">${esc(f.label)} (${f.channels})</option>`).join('');
+    .map((f) => `<option value="${esc(f.id)}"${f.id === c.flow ? ' selected' : ''} title="${esc(`${f.domain} · ${f.channels} ch · ${f.id}`)}">${esc(f.label)} (${f.channels})</option>`).join('');
   const lost = c.flow && !racks.flows.some((f) => f.id === c.flow) ? `<option value="${esc(c.flow)}" selected>${esc(c.label || c.flow)}</option>` : '';
   const name = c.stereo ? `ST ${c.ch}` : chName(c.ch);
   return `<select class="ir-rx-pick mf-pick" data-mf-ch="${c.ch}" data-dm-cols="8" data-dm-rows="2" aria-label="${esc(`${name} source`)}"${faders.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it does the mixing"'}><option value="">${faders.online ? `${name} —` : 'no TAP'}</option>${lost}${opts}</select>`;
