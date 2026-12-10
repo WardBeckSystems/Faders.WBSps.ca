@@ -787,6 +787,15 @@ fn worker() {
     let mut talk: Vec<In> = (1..=4).map(|a| In::new(&format!("wbs-coms-aux{a}"))).collect();
     let mut talk_try = Instant::now() - Duration::from_secs(10);
     loop {
+        // asleep (#36: nothing wants the Tap): wait here, then start from now, every input at its head
+        if wbs_rackio::demand::wait_awake() {
+            quiet = Instant::now();
+            for i in ins.iter_mut().chain(rets.iter_mut()).chain(talk.iter_mut()) {
+                if let Some(r) = &i.r {
+                    i.cursor = r.head().unwrap_or(i.cursor);
+                }
+            }
+        }
         if talk.iter().any(|t| t.r.is_none()) && talk_try.elapsed() >= Duration::from_secs(1) {
             talk_try = Instant::now();
             for t in talk.iter_mut().filter(|t| t.r.is_none()) {
