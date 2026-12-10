@@ -1,0 +1,11 @@
+{
+  "views": [
+    {"view": "faders", "minModules": 10, "models": ["M470F"]},
+    {"view": "fadersroute", "minModules": 10, "models": ["M470R"]},
+    {"view": "summing", "minModules": 9, "models": ["M473", "M479"]}
+  ],
+  "rust": {"crates": ["wbs-faders"]},
+  "api": [
+    {"path": "/api/faders", "keys": ["channels", "groups", "aux_masters", "buses"]}
+  ]
+}
