@@ -154,10 +154,18 @@ function routePage(c: FaderCh): string {
       <div class="mf-bars mf-route-bars">${barsOf(c)}</div>
     </div>
     <!-- SENS, the input trim (user, 2026-12-06: "we need a sensitivity knob here"; the M470A's SENS) -->
+    <div class="mf-sens-row">
     <div class="mf-sens">
       <div class="wr-pan mf-auxknob" style="--rot:${sensRot(c.sens_db ?? 0)}deg">${ELMA_KNOB}
         <input type="range" class="wr-mix-pan" data-mf="sens" min="${SENS_MIN}" max="${SENS_MAX}" step="0.5" value="${c.sens_db ?? 0}" aria-label="${esc(`${c.ch} sensitivity`)}" title="${esc(`SENS ${(c.sens_db ?? 0) > 0 ? '+' : ''}${(c.sens_db ?? 0).toFixed(1)} dB (double-click: 0)`)}"${faders.online ? '' : ' disabled'}></div>
       <span class="mf-lbl">SENS</span>
+    </div>
+    <!-- TRANSDUCER beside SENS (user, 2026-12-09: "beside the sens should be a button called Transducer, this should load the
+         microphone selector from the data list"): opens this channel's microphone (mic-panel.ts), as holding the model number does -->
+    <div class="mf-sens mf-xdcr">
+      ${key('data-mf-key="mic"', false, 'amber', 'MIC', 'TRANSDUCER: pick this channel\'s microphone (maker, model, type, pattern) from the microphone list').replace(' disabled', '')}
+      <span class="mf-lbl">TRANSDUCER</span>
+    </div>
     </div>
     <div class="mf-auxes">${aux}</div>
   </div>`;

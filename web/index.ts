@@ -71,6 +71,7 @@ export class FadersView {
       const mod = b?.closest<HTMLElement>('[data-mf-mod]');
       if (!b || !mod) return;
       const n = +mod.dataset.mfMod!, k = b.dataset.mfKey!, c = faders.ch(n);
+      if (k === 'mic') { this.openMic(this.mic === n ? null : n); return; } // TRANSDUCER: the microphone panel
       if (k === 'page') {
         // only that channel turns over (user, 2026-12-09: "when a fader or router is push only that channel should show
         // up as a router the whole pannel should not change"): in either rack, never the other rack opened or closed
