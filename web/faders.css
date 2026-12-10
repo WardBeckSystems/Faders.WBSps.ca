@@ -28,13 +28,13 @@
 .mf-key.lit b { color: #1e1e1e; }
 .mf-key:disabled { cursor: default; }
 /* the four AUX sends two by two, AUX 4 · 3 over AUX 2 · 1, so the M470R fits a short rack */
-.mf-auxes { flex: 1 1 auto; display: grid; grid-template-columns: repeat(2, auto); align-content: space-evenly; justify-content: center; gap: 6px 8px; width: 100%; min-height: 0; }
-.mf-aux { display: grid; grid-template-columns: 26px 32px; grid-template-rows: 16px 16px auto; gap: 2px 4px; align-items: center; justify-content: center; }
+.mf-auxes { flex: 1 1 auto; display: grid; grid-template-columns: auto; align-content: space-evenly; justify-content: center; gap: 6px 8px; width: 100%; min-height: 0; }
+.mf-aux { display: grid; grid-template-columns: 26px 32px auto; grid-template-rows: 16px 16px; gap: 2px 4px; align-items: center; justify-content: center; }
 .mf-aux .mf-key { grid-column: 1; width: 26px; height: 16px; }
 .mf-aux .mf-key b { font-size: 0.48rem; }
 .mf-aux .mf-auxknob { grid-row: 1 / span 2; grid-column: 2; width: 32px; height: 32px; }
 .mf-aux .mf-auxknob .wr-elma { width: 32px; height: 32px; }
-.mf-aux .mf-lbl { grid-row: 3; grid-column: 1 / span 2; }
+.mf-aux .mf-lbl { grid-row: 1 / span 2; grid-column: 3; text-align: left; }
 .mf-winks { display: grid; grid-template-columns: 14px 24px 24px 14px; gap: 5px 4px; justify-content: center; align-items: center; }
 .mf-subs { margin-top: 6px; }
 .mf-silk { font: 800 0.55rem/1 'Helvetica Neue', Helvetica, Arial, sans-serif; color: var(--wbs-ink, #e6eaee); text-align: center; }

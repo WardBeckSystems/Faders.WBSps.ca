@@ -130,7 +130,7 @@ export const winkRow = (l: string, a: string, b: string, r: string) => `<span cl
 
 /* The ROUTE page, laid out as the M520's (user, 2026-12-06: "look at the M470A", "the WINK buttons are needed",
    "for the pre and the On button look at the M520 how the aux is done", "master is M1 and M2", "make 8 subs"):
-   M1 · M2 and SUB 1-8 as butted wink keys, then AUX 4 down to AUX 1, each an ON key over a PRE / PST key left of
+   M1 · M2 and SUB 1-8 as butted wink keys, then AUX 1 … 4 stacked top down, each an ON key over a PRE / PST key left of
    its level knob. */
 function routePage(c: FaderCh): string {
   const sub = Array.from({ length: SUBS }, (_, i) => !!c.subs[i]);
@@ -143,7 +143,7 @@ function routePage(c: FaderCh): string {
       <div class="wr-pan mf-auxknob" style="--rot:${auxRot(a.level_db)}deg">${ELMA_KNOB}
         <input type="range" class="wr-mix-pan" data-mf="aux${i + 1}" min="${AUX_OFF}" max="${AUX_MAX}" step="0.5" value="${a.level_db}" aria-label="${esc(`AUX ${i + 1} send`)}" title="${esc(`AUX ${i + 1} ${dB(a.level_db, AUX_OFF)}`)}"${faders.online ? '' : ' disabled'}></div>
       <span class="mf-lbl">AUX ${i + 1}</span>
-    </div>`).reverse().join('');
+    </div>`).join(''); // stacked 1 2 3 4, top down (user, 2026-12-09: "the aux should be stack 1 2 3 4")
   return `<div class="mf-page mf-route-page">
     <!-- the channel's meter, vertical, right beside its routing (user, 2026-12-08) -->
     <div class="mf-route-top">
@@ -177,7 +177,7 @@ export const names = (() => {
 export function m470fHtml(n: number, route: boolean): string {
   const c = faders.ch(n);
   const name = c.stereo ? `ST ${n}` : chName(n);
-  return `<section class="wbs-mod mf-mod${route ? ' mf-route' : ''}${faders.online ? '' : ' ir-idle'}" data-mf-mod="${n}" aria-label="${esc(`${route ? 'M470R router' : 'M470F fader'} ${name}`)}">
+  return `<section class="wbs-mod mf-mod${route ? ' mf-route' : ''}${faders.online ? '' : ' ir-idle'}" data-mf-mod="${n}" aria-label="${esc(`${route ? 'M470R assignment' : 'M470F fader'} ${name}`)}">
     <!-- M470F the fader, M470R its routing page (user, 2026-12-06: "M470F … f Fader", "then the M470R") -->
     <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${route ? 'M470R' : 'M470F'}</span></div>
     ${route ? routePage(c) : faderPage(c).replace('class="pgf mf-pg"', `class="pgf mf-pg"${pgCapAttr(names.col[String(n)])}`)}
@@ -189,6 +189,6 @@ export function m470fHtml(n: number, route: boolean): string {
     </div>
     <!-- the tape at the foot (user, 2026-12-09: "masking down") -->
     ${maskingTape(names, String(n), name, { cls: 'mf-name', attrs: ` data-mf-name="${n}"` })}
-    <div class="wbs-mod-does">${route ? 'ROUTER' : 'FADER'}</div>
+    <div class="wbs-mod-does">${route ? 'ASSIGNMENT' : 'FADER'}</div><!-- the M470R is an assignment module (user, 2026-12-09) -->
   </section>`;
 }
