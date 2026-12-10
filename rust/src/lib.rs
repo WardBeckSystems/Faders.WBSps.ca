@@ -40,8 +40,10 @@
 //!                    subs?: [bool ×8]}
 //!                    {ch: 1…16, aux: 1…4, level_db?, pre?, on?}
 //! THE SUB-GROUPS (M473, the SUMMING tab; user, 2026-12-09: "this is a sub group module summing point", "busses can
-//! be however big into a sub group", "it can route to the masters and auxes"): eight summing points, each a flow of
-//! any width (the placement's 2.0 / 4.0 / 5.1 mix, a SUB, a PRE-MIX bus …), its LEVEL (the fader's range) and ON,
+//! be however big into a sub group", "it can route to the masters and auxes"): eight summing points. M473 n takes the console's
+//! SUB n directly, inside the rack's own mix (user, 2026-12-09: "the M473 should be getting their inputs from the
+//! console busses", "as direct as possible": never out to a flow and back); a flow of any width can be summed in
+//! beside it (the placement's 2.0 / 4.0 / 5.1 mix, a PRE-MIX bus …; never the rack's own outputs), its LEVEL (the fader's range) and ON,
 //! M1 / M2 onto the masters (folded to stereo: mono to both, 4.0 and 5.1 by the ITU fold, more by odd / even), and
 //! AUX 1 … 4 (its mono sum, PRE / POST, ON) as a strip's.
 //!
@@ -126,7 +128,7 @@ fn dyn_out(j: usize) -> (String, String) {
 /// Which summing outputs something is routed to now.
 fn dyn_wanted(strips: &[Strip], groups: &[Group]) -> [bool; DYN] {
     let mut w = [false; DYN];
-    for g in groups.iter().filter(|g| !g.flow.is_empty()) {
+    for g in groups {
         for (a, x) in g.aux.iter().enumerate() {
             w[SUBS + a] |= x.on && x.level_db > AUX_RANGE[0];
         }
@@ -414,8 +416,8 @@ pub fn status() -> Value {
         .enumerate()
         .map(|(k, g)| {
             let mut d = db(&g.peak);
-            d.resize(g.channels.max(1), -120.0);
-            json!({"group": k + 1, "flow": g.flow, "label": g.label, "channels": g.channels, "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
+            d.resize(if g.flow.is_empty() { 1 } else { g.channels.max(1) }, -120.0);
+            json!({"group": k + 1, "sub": k + 1, "flow": g.flow, "label": if g.flow.is_empty() { format!("SUB {}", k + 1) } else { g.label.clone() }, "channels": if g.flow.is_empty() { 1 } else { g.channels }, "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
                 "aux": g.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>(), "dbfs": d})
         })
         .collect();
@@ -430,9 +432,9 @@ fn num(d: &Map<String, Value>, k: &str, r: [f64; 2]) -> Result<Option<f64>, Stri
     }
 }
 
-/// The rack's own masters and auxes: no sub-group or strip may take them (a loop).
+/// The rack's own outputs: no sub-group or strip may take them (a loop; SUB n reaches M473 n directly, never over a flow).
 fn own_out(v: &str) -> bool {
-    v == OUTS[0].0 || v == OUTS[2].0 || (SUBS..DYN).any(|j| dyn_out(j).0 == v)
+    OUTS.iter().any(|o| o.0 == v) || (0..DYN).any(|j| dyn_out(j).0 == v)
 }
 
 fn post_group(d: &Map<String, Value>) -> Result<Value, String> {
@@ -906,29 +908,6 @@ fn worker() {
             let mut r = lock(rack());
             let any_solo = r.strips.iter().any(|s| s.solo);
             let Rack { strips, groups, sends, .. } = &mut *r;
-            // the sub-groups: each folded to stereo, summed at its level onto the masters and (mono) the auxes
-            for (gi, blk) in blocks.iter().skip(STRIPS).enumerate() {
-                let Some(g) = groups.get_mut(gi) else { continue };
-                let t = g.coefs();
-                let mut c = vec![[0.0; NC]; n];
-                let mut x = g.g;
-                for row in c.iter_mut() {
-                    for j in 0..NC {
-                        x[j] += (t[j] - x[j]) * step;
-                    }
-                    *row = x;
-                }
-                g.g = x;
-                if blk.is_empty() {
-                    g.peak.clear();
-                    continue;
-                }
-                let f = g.post();
-                let metered: Vec<Vec<f32>> = blk.iter().map(|ch| ch.iter().map(|v| (v * f) as f32).collect()).collect();
-                peaks(&metered, &mut g.peak);
-                let (l, rr) = fold(blk, n);
-                apply(&l, &rr, &c, &mut buses);
-            }
             for (k, blk) in blocks.iter().take(STRIPS).enumerate() {
                 let s = &mut strips[k];
                 let t = s.coefs_with(any_solo);
@@ -982,6 +961,37 @@ fn worker() {
                 let metered: Vec<Vec<f32>> = if stereo(k) { vec![l.iter().map(|v| (v * f) as f32).collect(), rr.iter().map(|v| (v * f) as f32).collect()] } else { vec![l.iter().map(|v| (v * f) as f32).collect()] };
                 peaks(&metered, &mut s.peak);
                 apply(l, rr, &c, &mut buses);
+            }
+            // the sub-groups (M473): group n sums the console's SUB n here, in the same block (no flow, no network),
+            // plus its own flow if one is patched; folded to stereo, at its level onto the masters and (mono) the auxes
+            for (gi, blk) in blocks.iter().skip(STRIPS).enumerate() {
+                let Some(g) = groups.get_mut(gi) else { continue };
+                let t = g.coefs();
+                let mut c = vec![[0.0; NC]; n];
+                let mut x = g.g;
+                for row in c.iter_mut() {
+                    for j in 0..NC {
+                        x[j] += (t[j] - x[j]) * step;
+                    }
+                    *row = x;
+                }
+                g.g = x;
+                let sub = buses[1][gi].clone();
+                let f = g.post();
+                let (l, rr) = if blk.is_empty() {
+                    peaks(&[sub.iter().map(|v| (v * f) as f32).collect()], &mut g.peak);
+                    (sub.clone(), sub)
+                } else {
+                    let metered: Vec<Vec<f32>> = blk.iter().map(|ch| ch.iter().map(|v| (v * f) as f32).collect()).collect();
+                    peaks(&metered, &mut g.peak);
+                    let (mut l, mut rr) = fold(blk, n);
+                    for i in 0..n {
+                        l[i] += sub[i];
+                        rr[i] += sub[i];
+                    }
+                    (l, rr)
+                };
+                apply(&l, &rr, &c, &mut buses);
             }
             // the INTERCOM's talk into each AUX (before its master)
             for (a, t) in talk.iter_mut().enumerate() {
@@ -1069,7 +1079,7 @@ fn load_groups(v: &Value, groups: &mut [Group]) {
     let b = |v: &Value, k: &str, d: bool| v.get(k).and_then(Value::as_bool).unwrap_or(d);
     for (k, x) in gs.iter().take(groups.len()).enumerate() {
         let g = &mut groups[k];
-        g.flow = x.get("flow").and_then(Value::as_str).unwrap_or_default().to_string();
+        g.flow = x.get("flow").and_then(Value::as_str).filter(|v| !own_out(v)).unwrap_or_default().to_string();
         g.level_db = f(x, "level_db", 0.0).clamp(FADER_RANGE[0], FADER_RANGE[1]);
         g.on = b(x, "on", true);
         g.m1 = b(x, "m1", true);
@@ -1167,13 +1177,13 @@ mod tests {
         g.on = false;
         assert!(g.coefs().iter().all(|x| *x == 0.0), "OFF: nothing post");
         // its aux makes the aux's summing output
-        let w = dyn_wanted(&[], &[Group { flow: "x".into(), ..Group::new() }]);
+        let w = dyn_wanted(&[], &[Group::new()]);
         assert!(w.iter().all(|x| !x), "nothing sent yet");
         let mut g2 = Group::new();
         g2.flow = "x".into();
         g2.aux[3] = Aux { level_db: -6.0, pre: true, on: true };
         assert!(dyn_wanted(&[], &[g2])[SUBS + 3]);
-        assert!(own_out("wbs-faders-master") && own_out("wbs-faders-a2") && !own_out("wbs-faders-sub") && !own_out("wbs-place-mix"));
+        assert!(own_out("wbs-faders-master") && own_out("wbs-faders-a2") && own_out("wbs-faders-sub") && own_out("wbs-faders-s3") && !own_out("wbs-place-mix"));
     }
 
     #[test]
