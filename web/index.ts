@@ -4,6 +4,7 @@
  * ROUTE. faders.ts is the TAP client (Faders.WBSps.ca/rust → /api/faders). Without the TAP: dim.
  */
 
+import { StripMeters } from './strip-meter';
 import { racks } from '../../src/audio/engine/racks';
 import { shownFrames } from '../../src/modules/visible-loop';
 import { faders, CHANNELS, SUBS, faderDb, FADER_OFF } from './faders';
@@ -175,11 +176,13 @@ export class FadersView {
       loadMics(() => this.render());
       this.el.innerHTML = `<div class="wbs-bay mf-bay ir-deep-on">${m470fHtml(n, true)}${micPanelHtml(n)}</div>`;
       paintMicPanel(this.el, n);
+      this.meters.bind(this.el);
       this.stamp = -1;
       return;
     }
     const mods = Array.from({ length: CHANNELS }, (_, i) => m470fHtml(i + 1, this.routeRack !== this.route.has(i + 1))).join('');
     this.el.innerHTML = `<div class="wbs-bay mf-bay">${mods}</div>`;
+    this.meters.bind(this.el);
     this.stamp = -1;
     // the key just pressed carries on its wink where it was (faders.css .mf-wink-now)
     const w = this.winked, t = w ? performance.now() - w.at : 1e9;
@@ -224,17 +227,11 @@ export class FadersView {
         if (k && k.style.getPropertyValue('--rot') !== rot) { k.style.setProperty('--rot', rot); r.value = String(v); }
       });
     }
+    // the strips' meters every frame (the VU's vane and the bars' ballistics are their own)
+    this.meters.paint((k) => (faders.online ? faders.ch(+k).dbfs : null));
     if (faders.stamp === this.stamp) return;
     this.stamp = faders.stamp;
-    for (const c of faders.s.channels) {
-      const m = this.el.querySelector(`[data-mf-mod="${c.ch}"]`);
-      if (!m) continue;
-      m.querySelectorAll<HTMLElement>('[data-mf-bar]').forEach((b) => {
-        const d = c.dbfs[+b.dataset.mfBar!] ?? c.dbfs[0] ?? -120;
-        const f = faders.online ? Math.max(0, Math.min(1, (d + 60) / 60)) : 0;
-        b.style.setProperty('--lvl', f.toFixed(3));
-        b.classList.toggle('hot', d > -6);
-      });
-    }
   }
+  /** each strip's meter, by theme (strip-meter.ts) */
+  private meters = new StripMeters();
 }

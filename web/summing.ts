@@ -13,6 +13,7 @@
  */
 
 import { ELMA_KNOB } from '../../WebRouter/src/ams81';
+import { StripMeters, stripBars, stripVu } from './strip-meter';
 import { PG_CAP, installPgDefs } from '../../src/modules/pg-fader';
 import { racks } from '../../src/audio/engine/racks';
 import { shownFrames } from '../../src/modules/visible-loop';
@@ -35,8 +36,9 @@ function pick(g: Group): string {
   return `<select class="ir-rx-pick mf-pick" data-sg-group="${g.group}" data-dm-cols="8" data-dm-rows="2" aria-label="${esc(`SUB GROUP ${g.group}: SUB ${g.group} direct, plus a flow`)}" title="${esc(`SUB ${g.group} comes in directly; pick a flow to sum in beside it`)}"${faders.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it does the summing"'}><option value="">${faders.online ? `SUB ${g.group}` : 'no TAP'}</option>${lost}${opts}</select>`;
 }
 
-/** one bar per channel of its bus, however many */
-const barsOf = (g: Group) => Array.from({ length: Math.max(1, g.channels) }, (_, i) => `<i class="mf-bar" data-mf-bar="${i}"><i></i></i>`).join('');
+/** the bus's meter beside the fader (user, 2026-12-09: "these meter should be the ams81 ones"): a micro POD-22 bar per
+ *  channel, however many, or in the .ca themes the vertical VU (strip-meter.ts) */
+const meterOf = (g: Group, title: string) => stripBars(g.channels, 'mf-bars sg-bars sg-p22', title) + stripVu();
 
 export function m473Html(n: number): string {
   const g = faders.group(n);
@@ -54,10 +56,10 @@ export function m473Html(n: number): string {
       ${pick(g)}
       <div class="mf-winks">${winkRow('M1', wink('data-mf-key="m1"', g.m1, 'MASTER 1 (left)', true), wink('data-mf-key="m2"', g.m2, 'MASTER 2 (right)', 'green'), 'M2')}</div>
       <div class="mf-auxes sg-auxes">${aux}</div>
-      <div class="mf-fm sg-fm">
+      <div class="mf-fm sg-fm" data-strip-meter="${n}">
         <div class="pgf mf-pg" style="--pos:${pgPos(g.level_db)}">${MF_SCALE}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
           <input type="range" class="pgf-range" data-mf="lvl" min="0" max="1" step="0.001" value="${pgPos(g.level_db).toFixed(3)}" aria-label="${esc(`group ${n} level`)}" title="${esc(`Level ${dB(g.level_db, FADER_OFF)} (bottom = off; double-click: 0 dB, the top)`)}"${faders.online ? '' : ' disabled'}></div>
-        <div class="mf-bars sg-bars" title="${esc(width)}">${barsOf(g)}</div>
+        ${meterOf(g, esc(width))}
       </div>
     </div>
     ${maskingTape(names, String(n), g.label ? g.label.toUpperCase().slice(0, 12) : `GROUP ${n}`, { cls: 'mf-name', attrs: ` data-sg-name="${n}"` })}
@@ -136,7 +138,7 @@ export class SummingView {
       else if (pre) faders.set({ group: n, aux: +pre[1], pre: !g.aux[+pre[1] - 1].pre });
       this.render();
     });
-    shownFrames(this.el, () => this.paint());
+    shownFrames(this.el, () => { this.paint(); this.paintMeters(); });
     return this;
   }
 
@@ -174,6 +176,7 @@ export class SummingView {
     }
     this.el.innerHTML = `<div class="wbs-bay mf-bay sg-bay">${Array.from({ length: GROUPS }, (_, i) => m473Html(i + 1)).join('')}${m479Html()}</div>`;
     this.stamp = -1;
+    this.meters.bind(this.el);
   }
 
   /** the meter bars, a bar per channel of each bus (0 dBFS at the top, the foot −60) */
@@ -185,15 +188,11 @@ export class SummingView {
       const d = faders.s.buses.aux.dbfs[+b.dataset.amBar!] ?? -120;
       b.style.setProperty('--lvl', (faders.online ? Math.max(0, Math.min(1, (d + 60) / 60)) : 0).toFixed(3));
     });
-    for (const g of faders.s.groups) {
-      const m = this.el.querySelector(`[data-mf-mod="${g.group}"]`);
-      if (!m) continue;
-      m.querySelectorAll<HTMLElement>('[data-mf-bar]').forEach((b) => {
-        const d = g.dbfs[+b.dataset.mfBar!] ?? -120;
-        const f = faders.online ? Math.max(0, Math.min(1, (d + 60) / 60)) : 0;
-        b.style.setProperty('--lvl', f.toFixed(3));
-        b.classList.toggle('hot', d > -6);
-      });
-    }
+  }
+
+  /** each sub group's meter every frame (strip-meter.ts: its own ballistics) */
+  private meters = new StripMeters();
+  private paintMeters(): void {
+    this.meters.paint((k) => (faders.online ? faders.s.groups.find((x) => x.group === +k)?.dbfs ?? [] : null));
   }
 }

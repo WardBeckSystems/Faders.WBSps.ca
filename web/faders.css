@@ -141,3 +141,14 @@ html:has(#fadersStage:not([style*="display: none"])):has(#fadersRouteStage:not([
 .mf-on-solo .mf-key { width: 30px; height: 24px; }
 .wbs-mod.mf-mod .pgf.mf-pg { --cap-w: 56px; }
 
+/* the sub groups' meters: the AMS-81's micro POD-22 bars beside the fader (user, 2026-12-09) */
+.sg-bars.sg-p22 { gap: 1px; }
+.sg-p22 .wr-mix-meter { height: 100%; }
+.sg-p22 .wr-mix-meter svg { height: calc(100% - 4px); width: auto; padding: 1px; }
+/* the vertical VU (strip-meter.ts), shown by the Ward-Beck.ca and McCurdy.ca themes in place of the bars: its one size
+   (--strip-vu-w × --strip-vu-h, set from the module's width), standing at the foot of the fader's right side; the fader
+   moves left by --strip-vu-room (the themes set it) */
+.strip-vu { display: none; flex: none; width: var(--strip-vu-w, 61px); height: var(--strip-vu-h, 222px); }
+.mf-fm > .strip-vu { position: absolute; right: 0; bottom: 0; z-index: 1; }
+.mf-fm > .mf-pg { right: var(--strip-vu-room, 0px); }
+.mf-route-top > .strip-vu { align-self: flex-start; }

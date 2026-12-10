@@ -13,6 +13,7 @@
  * The key at the foot turns the page. 9 … 12 are stereo (ST): a pair, the pan their balance.
  */
 
+import { stripBars, stripVu } from './strip-meter';
 import { ELMA_KNOB } from '../../WebRouter/src/ams81';
 import { PG_CAP, pgCapAttr } from '../../src/modules/pg-fader';
 import { racks } from '../../src/audio/engine/racks';
@@ -88,14 +89,14 @@ function pick(c: FaderCh): string {
 export const key = (attrs: string, lit: boolean, colour: string, label: string, title: string) =>
   `<button type="button" class="mf-key ir-led ir-led-sq ir-led-${colour}${lit ? ' lit' : ''}" ${attrs} aria-pressed="${lit}" title="${esc(title)}"${faders.online ? '' : ' disabled'}><b>${label}</b></button>`;
 
-/** The channel's meter: a bar per channel (stereo two), lit from the TAP's levels (index.ts [data-mf-bar]). */
-const barsOf = (c: FaderCh) => (c.stereo ? [0, 1] : [0]).map((i) => `<i class="mf-bar" data-mf-bar="${i}"><i></i></i>`).join('');
+/** The channel's meter (strip-meter.ts): the AMS-81's bars, a bar per channel (stereo two), or in the .ca themes the
+ *  vertical VU; driven from the TAP's levels (index.ts StripMeters) */
+const meterOf = (c: FaderCh, cls: string) => stripBars(c.stereo ? 2 : 1, cls) + stripVu();
 
 /** CH ON: beside the knob on the fader page (the M470R has none) */
 const chOn = (c: FaderCh) => `<button type="button" class="wr-chon${c.on ? ' lit' : ''}" data-mf-key="on" aria-pressed="${c.on}" title="CH ON"${faders.online ? '' : ' disabled'}><span>CH ON</span></button>`;
 
 function faderPage(c: FaderCh): string {
-  const bars = barsOf(c);
   return `<div class="mf-page mf-fader-page">
     ${pick(c)}
     <!-- CH ON to the left of the BAL / PAN knob, the knob still centred (user, 2026-12-08: "CH ON should be beside to
@@ -112,10 +113,10 @@ function faderPage(c: FaderCh): string {
     ${knob(c, 'pull', pullOf(c), -1, 1, pullOf(c) * 135, 'PULL', 'PULL: the height of the sound, left: pulled up off the floor, past half way: down (double-click: level)')}
     </div>
     </div>
-    <div class="mf-fm">
+    <div class="mf-fm" data-strip-meter="${c.ch}">
       <div class="pgf mf-pg" style="--pos:${pgPos(levelOf(c))}">${MF_SCALE}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
         <input type="range" class="pgf-range" data-mf="lvl" min="0" max="1" step="0.001" value="${pgPos(levelOf(c)).toFixed(3)}" aria-label="${esc(`${c.ch} level`)}" title="${esc(`Level ${dB(levelOf(c), FADER_OFF)} (bottom = off; double-click: 0 dB, the top)`)}"${faders.online ? '' : ' disabled'}></div>
-      <div class="mf-bars">${bars}</div>
+      ${meterOf(c, 'mf-bars')}
     </div>
   </div>`;
 }
@@ -146,12 +147,12 @@ function routePage(c: FaderCh): string {
     </div>`).join(''); // stacked 1 2 3 4, top down (user, 2026-12-09: "the aux should be stack 1 2 3 4")
   return `<div class="mf-page mf-route-page">
     <!-- the channel's meter, vertical, right beside its routing (user, 2026-12-08) -->
-    <div class="mf-route-top">
+    <div class="mf-route-top" data-strip-meter="${c.ch}">
       <div class="mf-route-keys">
         <div class="mf-winks">${winkRow('M1', wink('data-mf-key="m1"', c.m1, 'MASTER 1 (left)', true), wink('data-mf-key="m2"', c.m2, 'MASTER 2 (right)', 'green'), 'M2')}</div>
         <div class="mf-winks mf-subs">${subs}</div>
       </div>
-      <div class="mf-bars mf-route-bars">${barsOf(c)}</div>
+      ${meterOf(c, 'mf-bars mf-route-bars')}
     </div>
     <!-- SENS, the input trim (user, 2026-12-06: "we need a sensitivity knob here"; the M470A's SENS) -->
     <div class="mf-sens-row">
