@@ -198,5 +198,8 @@ export function m470fHtml(n: number, route: boolean): string {
     <!-- the tape at the foot (user, 2026-12-09: "masking down") -->
     ${maskingTape(names, String(n), name, { cls: 'mf-name', attrs: ` data-mf-name="${n}"` })}
     <div class="wbs-mod-does">${route ? 'ASSIGNMENT' : 'FADER'}</div><!-- the M470R is an assignment module (user, 2026-12-09) -->
+    <!-- the rack and channel ID, at the foot's bottom left (user, 2026-12-09: "it should show the instance of the channel so
+         1-12 in the bottom left corner", "they each need a rack and channel ID"): the FADERS rack, channel 1 … 12 -->
+    <div class="mod-id" aria-hidden="true">FDR1·${n}</div>
   </section>`;
 }

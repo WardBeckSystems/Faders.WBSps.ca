@@ -140,3 +140,4 @@ html:has(#fadersStage:not([style*="display: none"])):has(#fadersRouteStage:not([
 .mf-on-solo { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .mf-on-solo .mf-key { width: 30px; height: 24px; }
 .wbs-mod.mf-mod .pgf.mf-pg { --cap-w: 56px; }
+
