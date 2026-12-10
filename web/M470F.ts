@@ -188,7 +188,7 @@ export function m470fHtml(n: number, route: boolean): string {
   const name = c.stereo ? `ST ${n}` : chName(n);
   return `<section class="wbs-mod mf-mod${route ? ' mf-route' : ''}${faders.online ? '' : ' ir-idle'}" data-mf-mod="${n}" aria-label="${esc(`${route ? 'M470R assignment' : 'M470F fader'} ${name}`)}">
     <!-- M470F the fader, M470R its routing page (user, 2026-12-06: "M470F … f Fader", "then the M470R") -->
-    <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${route ? 'M470R' : 'M470F'}</span></div>
+    <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i>${route ? '<span data-hold="600" tabindex="0" role="button" title="HOLD: MICROPHONE" aria-label="M470R microphone">M470R</span>' : '<span>M470F</span>'}</div>
     ${route ? routePage(c) : faderPage(c).replace('class="pgf mf-pg"', `class="pgf mf-pg"${pgCapAttr(names.col[String(n)])}`)}
     <!-- the channel's name, the user's to give (user, 2026-12-06: "yellow channel name here"; 2026-12-07: "this yellow
          should be a masking tape"; "two lines and a bit wider"): written, coloured or drawn on (src/modules/masking-tape.ts);
