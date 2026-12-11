@@ -18,8 +18,9 @@ import { ELMA_KNOB } from '../../WebRouter/src/ams81';
 import { PG_CAP, pgCapAttr } from '../../src/modules/pg-fader';
 import { racks } from '../../src/audio/engine/racks';
 import { maskingTape, tapeStore } from '../../src/modules/masking-tape';
+import { rxScrew, rxSlotOpen, rxScrewClick } from '../../src/modules/insert-rack';
 import { placement, placementLive } from '../../src/modules/venue/current';
-import { faders, OWN, FADER_OFF, faderPos, AUX_OFF, AUX_MAX, type FaderCh, SUBS, SENS_MIN, SENS_MAX } from './faders';
+import { faders, OWN, FADER_OFF, faderPos, AUX_OFF, AUX_MAX, type FaderCh, type InsKind, SUBS, SENS_MIN, SENS_MAX } from './faders';
 
 /** Channel n's level as the fader shows it: the placement's position n (−60 off … +10, the fader's top 0), else the
  *  channel's own (user, 2026-12-09: "these channels should reflect the placement names", "and the levels") */
@@ -185,6 +186,51 @@ export function insKey(c: { ins?: boolean; ins_send?: string; ins_ret?: string; 
     </div>`;
 }
 
+/**
+ * The INSERT RETURN hidden in the module's bottom screw (user, 2026-12-10: "they should be shown on the screen in the
+ * bottom screw inputs"), as the insert racks' receivers (src/modules/insert-rack.ts rxScrew): a click on the screw
+ * opens it over the module's foot. Its red selector is the ROUTER's destination INS CH n / INS SG n (what the INPUTS
+ * router can route there; "—" none): picked, it is routed there and comes back in. Under it the send and what comes
+ * back. The screw glows while a return is routed and running, red while INS is in and nothing comes back.
+ */
+export function insRx(kind: InsKind, n: number, c: { ins?: boolean; ins_send?: string; ins_label?: string }): { cls: string; html: string } {
+  const id = `faders.${kind}.${n}`, dest = `INS ${kind === 'ch' ? 'CH' : 'SG'} ${n}`;
+  const r = faders.insReturn(kind, n);
+  const send = c.ins_send || `wbs-faders-${kind === 'ch' ? '' : 'g'}ins-${n}`;
+  const cur = r?.inputs[0] ?? '';
+  const live = !!r && r.inputs.length > 0 && r.channels > 0;
+  const err = !!c.ins && !live;
+  // anything the router may take (never its own outputs, wbs-router-*)
+  const opts = racks.flows.filter((f) => !f.id.startsWith('wbs-router-'))
+    .map((f) => `<option value="${esc(f.id)}"${f.id === cur ? ' selected' : ''} title="${esc(`${f.domain} · ${f.channels} ch`)}">${esc(f.label)} (${f.channels})</option>`).join('');
+  const lost = cur && !racks.flows.some((f) => f.id === cur) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : '';
+  const ok = faders.online && !!r;
+  const back = !c.ins ? 'INS out' : c.ins_label && live ? `◀ ${c.ins_label}` : 'dry: nothing comes back';
+  const said = !faders.online ? 'needs the Ward-Beck Audio Tap' : !r ? 'this TAP\'s router has no insert returns' : cur ? `${dest} ◀ ${cur}` : `${dest}: nothing routed`;
+  const screw = rxScrew(id, `INSERT RETURN ${said}`, err).replace('class="ir-rx-screw', `class="ir-rx-screw${live ? ' ir-rx-live' : ''}`);
+  return {
+    cls: ` ir-slot${rxSlotOpen(id)}`,
+    html: `<div class="wbs-mod-grp ir-rx mf-ins-rx" data-title="INSERT RETURN">
+      <select class="ir-rx-pick mf-pick" data-mf-insret="${kind}:${n}" data-dm-cols="8" data-dm-rows="2" aria-label="${esc(`${dest}: the INSERT return`)}" title="${esc(`${dest}: routed here, it comes back into the INSERT`)}"${ok ? '' : ' disabled'}><option value="">${ok ? `${dest} —` : faders.online ? 'no RETURNS' : 'no TAP'}</option>${lost}${ok ? opts : ''}</select>
+      <div class="ir-tx" title="${esc(`sends ${send}`)}">▶ ${esc(send)}</div>
+      <div class="ir-tx${err ? ' ir-tx-err' : ''}">${esc(back)}</div>
+    </div>${screw}`,
+  };
+}
+
+/** the screws and their selectors, wherever an M470F / M470R / M473 is drawn (one listener for the page) */
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest?.('.mf-mod [data-ir-rx-screw]')) rxScrewClick(e);
+  });
+  document.addEventListener('change', (e) => {
+    const t = (e.target as HTMLElement).closest?.<HTMLSelectElement>('select[data-mf-insret]');
+    if (!t) return;
+    const [kind, n] = t.dataset.mfInsret!.split(':');
+    faders.setReturn(kind as InsKind, +n, t.value);
+  });
+}
+
 /** One M470F; `route`: the ROUTE page showing. */
 /** The channels' names on their tapes, kept in this browser (both FADERS racks share them); the names given before
  *  the tape (xtm.faders.names) carried over. */
@@ -199,7 +245,8 @@ export const names = (() => {
 export function m470fHtml(n: number, route: boolean): string {
   const c = faders.ch(n);
   const name = c.stereo ? `ST ${n}` : chName(n);
-  return `<section class="wbs-mod mf-mod${route ? ' mf-route' : ''}${faders.online ? '' : ' ir-idle'}" data-mf-mod="${n}"${n > 1 && n % 8 === 1 ? ' data-rack-break="rack"' : ''} aria-label="${esc(`${route ? 'M470R assignment' : 'M470F fader'} ${name}`)}">
+  const rx = insRx('ch', n, c);
+  return `<section class="wbs-mod mf-mod${route ? ' mf-route' : ''}${faders.online ? '' : ' ir-idle'}${rx.cls}" data-mf-mod="${n}"${n > 1 && n % 8 === 1 ? ' data-rack-break="rack"' : ''} aria-label="${esc(`${route ? 'M470R assignment' : 'M470F fader'} ${name}`)}">
     <!-- M470F the fader, M470R its routing page (user, 2026-12-06: "M470F … f Fader", "then the M470R") -->
     <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i>${route ? '<span data-hold="600" tabindex="0" role="button" title="HOLD: MICROPHONE" aria-label="M470R microphone">M470R</span>' : '<span>M470F</span>'}</div>
     ${route ? routePage(c) : faderPage(c).replace('class="pgf mf-pg"', `class="pgf mf-pg"${pgCapAttr(names.col[String(n)])}`)}
@@ -215,5 +262,6 @@ export function m470fHtml(n: number, route: boolean): string {
     <!-- the rack and channel ID, at the foot's bottom left (user, 2026-12-09: "it should show the instance of the channel so
          1-12 in the bottom left corner", "they each need a rack and channel ID"): the FADERS rack, channel 1 … 12 -->
     <div class="mod-id" aria-hidden="true">FDR1·${n}</div>
+    ${rx.html}
   </section>`;
 }

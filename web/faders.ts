@@ -33,6 +33,10 @@ export interface Group {
 }
 /** an AUX master (M479) */
 export interface AuxMaster { level_db: number; on: boolean }
+/** An INSERT return: the ROUTER's destination INS CH n / INS SG n (the TAP's apps/router, out 13 … 44): what is routed
+ *  there (`inputs`), and `channels` > 0 while its flow runs (no flow while nothing is routed) */
+export interface InsReturn { flow: string; label: string; inputs: string[]; channels: number }
+export type InsKind = 'ch' | 'sg';
 export interface Faders { channels: FaderCh[]; groups: Group[]; aux_masters: AuxMaster[]; buses: { master: Bus; sub: Bus; aux: Bus }; error: string }
 
 // 24 channels, three racks of eight (user, 2026-12-10: "I would like there to be 24 faders. 3 racks of 8")
@@ -97,6 +101,9 @@ class FadersClient {
   private shape = '';
   private timer = new ShownTimer(100, () => void this.poll());
   private busy = false;
+  /** the INSERT returns as the ROUTER has them (GET /api/router, once a second while the faders show) */
+  ret: Record<InsKind, InsReturn[]> = { ch: [], sg: [] };
+  private polls = 0;
 
   onChange(cb: () => void): void { this.listeners.add(cb); }
   private emit(): void { this.listeners.forEach((cb) => cb()); }
@@ -121,10 +128,38 @@ class FadersClient {
     } finally {
       this.busy = false;
     }
+    if (this.polls++ % 10 === 0) await this.pollReturns();
     // drawn again when anything but the meters (and the hand's own fader) changed
-    const shape = JSON.stringify([this.s.channels.map((c) => [c.flow, c.label, c.on, c.solo, c.filt, c.comp, c.ins, c.ins_label, c.m1, c.m2, c.subs, c.aux.map((a) => [a.pre, a.on])]),
+    const shape = JSON.stringify([[this.ret.ch, this.ret.sg].map((l) => l.map((r) => [r.inputs, r.channels > 0])),this.s.channels.map((c) => [c.flow, c.label, c.on, c.solo, c.filt, c.comp, c.ins, c.ins_label, c.m1, c.m2, c.subs, c.aux.map((a) => [a.pre, a.on])]),
       this.s.groups.map((g) => [g.flow, g.label, g.channels, g.ins, g.ins_label, g.on, g.m1, g.m2, g.aux.map((a) => [a.pre, a.on])]), this.s.aux_masters.map((a) => a.on), this.s.error]);
     if (shape !== this.shape) { this.shape = shape; this.emit(); }
+  }
+
+  /** the ROUTER's INSERT returns (an older TAP without them: none) */
+  private async pollReturns(): Promise<void> {
+    try {
+      const d = await (await fetch(`${DAEMON}/api/router`, { cache: 'no-store' })).json();
+      const outs: any[] = Array.isArray(d?.outputs) ? d.outputs : [];
+      const of = (k: string) => outs.filter((o) => o?.kind === k).sort((a, b) => a.n - b.n)
+        .map((o) => ({ flow: String(o.flow ?? ''), label: String(o.label ?? ''), inputs: Array.isArray(o.inputs) ? o.inputs.map(String) : [], channels: +o.channels || 0 }));
+      this.ret = { ch: of('ins_ch'), sg: of('ins_sg') };
+    } catch { /* the router answers with the rest */ }
+  }
+
+  /** INSERT return n of a strip ('ch') or sub-group ('sg'), if the TAP's router has it */
+  insReturn(kind: InsKind, n: number): InsReturn | undefined {
+    return this.ret[kind][n - 1];
+  }
+
+  /** Patch `flow` ('' none) into INSERT return n: the ROUTER's destination, whatever is routed there comes back in */
+  setReturn(kind: InsKind, n: number, flow: string): void {
+    const r = this.insReturn(kind, n);
+    if (!this.online || !r) return;
+    r.inputs = flow ? [flow] : [];
+    this.stamp++;
+    this.emit();
+    void fetch(`${DAEMON}/api/router`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [`ins_${kind}`]: n, inputs: r.inputs }) })
+      .then(() => this.pollReturns()).catch(() => {});
   }
 
   group(n: number): Group {

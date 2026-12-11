@@ -21,7 +21,7 @@ import { maskingTape, tapeStore, editTape, tapeBusy } from '../../src/modules/ma
 import { placement } from '../../src/modules/venue/current';
 import { onState } from '../../src/state/statebase';
 import { faders, GROUPS, FADER_OFF, AUX_OFF, AUX_MAX, faderDb, type Group } from './faders';
-import { esc, pgPos, auxRot, MF_SCALE, key, wink, winkRow, dB, insKey } from './M470F';
+import { esc, pgPos, auxRot, MF_SCALE, key, wink, winkRow, dB, insKey, insRx } from './M470F';
 
 /** the sub-groups' names on their tapes, kept in this browser */
 const names = tapeStore('xtm.summing');
@@ -50,7 +50,8 @@ export function m473Html(n: number): string {
       <span class="mf-lbl">AUX ${i + 1}</span>
     </div>`).reverse().join('');
   const width = g.channels ? `${g.channels} CH` : '';
-  return `<section class="wbs-mod mf-mod sg-mod${faders.online ? '' : ' ir-idle'}" data-mf-mod="${n}" aria-label="${esc(`M473 sub group ${n}`)}">
+  const rx = insRx('sg', n, g); // its INSERT return in the bottom screw
+  return `<section class="wbs-mod mf-mod sg-mod${faders.online ? '' : ' ir-idle'}${rx.cls}" data-mf-mod="${n}" aria-label="${esc(`M473 sub group ${n}`)}">
     <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>M473</span></div>
     <div class="mf-page sg-page">
       ${pick(g)}
@@ -68,6 +69,7 @@ export function m473Html(n: number): string {
       <button type="button" class="wr-chon${g.on ? ' lit' : ''}" data-mf-key="on" aria-pressed="${g.on}" title="ON"${faders.online ? '' : ' disabled'}><span>ON</span></button>
     </div>
     <div class="wbs-mod-does">SUB GROUP</div>
+    ${rx.html}
   </section>`;
 }
 
