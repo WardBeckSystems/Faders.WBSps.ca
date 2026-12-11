@@ -15,6 +15,7 @@
 import { ELMA_KNOB } from '../../WebRouter/src/ams81';
 import { StripMeters, stripBars, stripVu } from './strip-meter';
 import { PG_CAP, installPgDefs } from '../../src/modules/pg-fader';
+import { squareVuSvg, moveDial, SQVU_DEFS } from '../../src/modules/square-vu';
 import { racks } from '../../src/audio/engine/racks';
 import { shownFrames } from '../../src/modules/visible-loop';
 import { maskingTape, tapeStore, editTape, tapeBusy } from '../../src/modules/masking-tape';
@@ -25,6 +26,8 @@ import { esc, pgPos, auxRot, MF_SCALE, key, wink, winkKey, winkRow, dB, insKey, 
 
 /** the sub-groups' names on their tapes, kept in this browser */
 const names = tapeStore('xtm.summing');
+/** the M479's AUX tapes (user, 2026-12-10: "masking tape below the aux silk") */
+const auxNames = tapeStore('xtm.summing.aux');
 
 /** the rack's own outputs (a loop; SUB n is already wired in directly) are never offered */
 const ownOut = (id: string) => /^wbs-faders-(master|sub|aux|s\d|a\d)$/.test(id) || /^wbs-faders-g?(filt|comp|ins)-/.test(id);
@@ -76,17 +79,19 @@ export function m473Html(n: number): string {
   </section>`;
 }
 
-/** The M479 (user, 2026-12-09: "aux 1234 need an M479 aux summing module"): AUX 4 … 1, each ON, its LEVEL and its
- *  meter, after the sum (TAP: Faders.WBSps.ca/rust, /api/faders {aux_master}). */
+/** The M479 (user, 2026-12-09: "aux 1234 need an M479 aux summing module"): AUX 4 … 1, each a square VU over its ON
+ *  and LEVEL, the silk, then a masking tape to name it (user, 2026-12-10: "above the channel knobs should be square vu
+ *  meters. and masking tape below the aux silk"), after the sum (TAP: Faders.WBSps.ca/rust, /api/faders {aux_master}). */
 export function m479Html(): string {
   const rows = [4, 3, 2, 1].map((n) => {
     const a = faders.s.aux_masters[n - 1] ?? { level_db: 0, on: true };
     return `<div class="sg-auxm">
-      ${key(`data-mf-key="am${n}"`, a.on, 'green', 'ON', `AUX ${n} ON`)}
+      <div class="sg-auxvu" data-am-vu="${n - 1}">${squareVuSvg(undefined, 'crop')}</div>
+      ${winkKey(`data-mf-key="am${n}"`, a.on, 'green', 'ON', `AUX ${n} ON`)}
       <div class="wr-pan mf-auxknob" style="--rot:${auxRot(a.level_db)}deg">${ELMA_KNOB}
         <input type="range" class="wr-mix-pan" data-mf="am${n}" min="${AUX_OFF}" max="${AUX_MAX}" step="0.5" value="${a.level_db}" aria-label="${esc(`AUX ${n} master`)}" title="${esc(`AUX ${n} ${dB(a.level_db, AUX_OFF)} (double-click: 0 dB)`)}"${faders.online ? '' : ' disabled'}></div>
-      <i class="mf-bar" data-am-bar="${n - 1}"><i></i></i>
       <span class="mf-lbl">AUX ${n}</span>
+      ${maskingTape(auxNames, String(n), '', { cls: 'mf-name sg-auxtape', attrs: ` data-am-name="${n}"` })}
     </div>`;
   }).join('');
   return `<section class="wbs-mod mf-mod sg-mod sg-m479${faders.online ? '' : ' ir-idle'}" data-mf-mod="m479" aria-label="M479 aux summing">
@@ -131,7 +136,7 @@ export class SummingView {
     });
     this.el.addEventListener('click', (e) => {
       const nm = (e.target as HTMLElement).closest<HTMLElement>('.mf-name[data-mtape]');
-      if (nm) { e.stopPropagation(); editTape(nm, names, () => this.render(), 16); return; }
+      if (nm) { e.stopPropagation(); editTape(nm, nm.dataset.amName ? auxNames : names, () => this.render(), 16); return; }
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mf-key]');
       const mod = b?.closest<HTMLElement>('[data-mf-mod]');
       if (!b || !mod || !faders.online) return;
@@ -175,6 +180,7 @@ export class SummingView {
 
   private render(): void {
     installPgDefs();
+    if (!document.getElementById('sqvu-defs')) document.body.insertAdjacentHTML('beforeend', SQVU_DEFS);
     if (this.held || tapeBusy(this.el)) { this.owed = true; return; }
     this.owed = false;
     // sub-group 1 starts on the placement's mix (once, in this browser)
@@ -194,16 +200,16 @@ export class SummingView {
   private paint(): void {
     if (faders.stamp === this.stamp) return;
     this.stamp = faders.stamp;
-    // the M479's AUX bars, off the TAP's aux bus
-    this.el.querySelectorAll<HTMLElement>('[data-am-bar]').forEach((b) => {
-      const d = faders.s.buses.aux.dbfs[+b.dataset.amBar!] ?? -120;
-      b.style.setProperty('--lvl', (faders.online ? Math.max(0, Math.min(1, (d + 60) / 60)) : 0).toFixed(3));
-    });
   }
 
   /** each sub group's meter every frame (strip-meter.ts: its own ballistics) */
   private meters = new StripMeters();
   private paintMeters(): void {
     this.meters.paint((k) => (faders.online ? faders.s.groups.find((x) => x.group === +k)?.dbfs ?? [] : null));
+    // the M479's square VUs, off the TAP's aux bus (−20 dBFS = 0 VU)
+    this.el.querySelectorAll<HTMLElement>('[data-am-vu]').forEach((v) => {
+      const d = faders.online ? faders.s.buses.aux.dbfs[+v.dataset.amVu!] ?? -120 : -120, n = v.querySelector('.ir-vusq-needle');
+      if (n) moveDial(n, d + 20);
+    });
   }
 }

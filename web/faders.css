@@ -131,11 +131,15 @@ html:has(#fadersStage:not([style*="display: none"])):has(#fadersRouteStage:not([
 .mf-knobs3 .mf-pan, .mf-knobs3 .mf-pan .wr-elma { width: 30px; height: 30px; }
 /* the M479: AUX 4 … 1, each ON, its level and its bar */
 .sg-auxms { justify-content: space-evenly; }
-.sg-auxm { display: grid; grid-template-columns: 26px 32px 7px; grid-template-rows: 32px auto; gap: 2px 6px; align-items: center; justify-content: center; }
-.sg-auxm .mf-key { width: 26px; height: 18px; }
+.sg-auxm { display: grid; grid-template-columns: 26px 32px; grid-template-rows: auto 32px auto auto; gap: 2px 6px; align-items: center; justify-content: center; }
+.sg-auxm .sg-auxvu { grid-column: 1 / span 2; justify-self: center; width: 88%; aspect-ratio: 364 / 256; }
+.sg-auxm .sg-auxvu svg { width: 100%; height: 100%; display: block; }
+.sg-auxm .mf-wink.mf-wink-key { width: 26px; height: 18px; }
 .sg-auxm .mf-auxknob, .sg-auxm .mf-auxknob .wr-elma { width: 32px; height: 32px; }
-.sg-auxm .mf-bar { height: 32px; }
-.sg-auxm .mf-lbl { grid-column: 1 / span 3; }
+.sg-auxm .mf-lbl { grid-column: 1 / span 2; }
+.sg-auxm .sg-auxtape { grid-column: 1 / span 2; width: 100%; height: 18px; min-height: 0; margin: 0; }
+.sg-auxms { gap: 4px; padding-bottom: 4px; }
+.sg-auxm { gap: 1px 6px; }
 /* CH ON and SOLO side by side over the knobs; the fader larger (user, 2026-12-09: "make fader larger") */
 .mf-on-solo { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .mf-on-solo .mf-key { width: 30px; height: 24px; }
