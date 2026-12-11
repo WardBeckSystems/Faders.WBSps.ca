@@ -183,3 +183,16 @@ html:has(#fadersStage:not([style*="display: none"])):has(#fadersRouteStage:not([
 .mf-wink-key .mf-lens > b { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center;
   font: 800 0.46rem/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing: 0.04em; color: #d6cfc4; opacity: 0.55; pointer-events: none; }
 .mf-wink-key.lit .mf-lens > b { color: #16130f; opacity: 1; }
+
+/* M473 (summing.ts): INSERT and CH ON over the screen, the AUXes in a column on the right over the meter, the fader the
+   whole height of the body on the left, the meter at the foot on the right (user, 2026-12-10) */
+.sg-mod .sg-top { margin: 0 0 2px; justify-content: center; gap: 10px; }
+.sg-fm { flex: 1 1 auto; min-height: 260px; --sg-col: 58px; }
+.sg-fm > .mf-pg { right: max(var(--strip-vu-room, 0px), var(--sg-col)); }
+.sg-fm > .sg-auxes { position: absolute; top: 0; right: 0; z-index: 2; width: max(var(--sg-col), min(var(--strip-vu-w, 61px), 100%));
+  display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.sg-aux-hd { font: 800 0.5rem/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing: 0.08em; color: var(--wbs-ink, #e6eaee); }
+.sg-auxes .mf-aux { position: relative; grid-template-columns: 24px 28px; grid-template-rows: 14px 14px; gap: 1px 3px; }
+.sg-auxes .mf-aux .mf-wink.mf-wink-key { width: 24px; height: 14px; }
+.sg-auxes .mf-aux .mf-auxknob, .sg-auxes .mf-aux .mf-auxknob .wr-elma { width: 28px; height: 28px; }
+.sg-auxes .mf-aux .mf-lbl { position: absolute; right: -4px; top: -3px; grid-row: auto; grid-column: auto; font-size: 0.5rem; }

@@ -21,7 +21,7 @@ import { maskingTape, tapeStore, editTape, tapeBusy } from '../../src/modules/ma
 import { placement } from '../../src/modules/venue/current';
 import { onState } from '../../src/state/statebase';
 import { faders, GROUPS, FADER_OFF, AUX_OFF, AUX_MAX, faderDb, type Group } from './faders';
-import { esc, pgPos, auxRot, MF_SCALE, key, wink, winkRow, dB, insKey, insRx } from './M470F';
+import { esc, pgPos, auxRot, MF_SCALE, key, wink, winkKey, winkRow, dB, insKey, insRx } from './M470F';
 
 /** the sub-groups' names on their tapes, kept in this browser */
 const names = tapeStore('xtm.summing');
@@ -43,31 +43,34 @@ const meterOf = (g: Group, title: string) => stripBars(g.channels, 'mf-bars sg-b
 export function m473Html(n: number): string {
   const g = faders.group(n);
   const aux = g.aux.map((a, i) => `<div class="mf-aux">
-      ${key(`data-mf-key="aon${i + 1}"`, a.on !== false, 'green', 'ON', `AUX ${i + 1} ON`)}
-      ${key(`data-mf-key="pre${i + 1}"`, a.pre, 'amber', a.pre ? 'PRE' : 'PST', `AUX ${i + 1}: PRE (lit) before the fader, PST after it`)}
+      ${winkKey(`data-mf-key="aon${i + 1}"`, a.on !== false, 'green', 'ON', `AUX ${i + 1} ON`)}
+      ${winkKey(`data-mf-key="pre${i + 1}"`, a.pre, 'amber', a.pre ? 'PRE' : 'PST', `AUX ${i + 1}: PRE (lit) before the fader, PST after it`)}
       <div class="wr-pan mf-auxknob" style="--rot:${auxRot(a.level_db)}deg">${ELMA_KNOB}
         <input type="range" class="wr-mix-pan" data-mf="aux${i + 1}" min="${AUX_OFF}" max="${AUX_MAX}" step="0.5" value="${a.level_db}" aria-label="${esc(`AUX ${i + 1} send`)}" title="${esc(`AUX ${i + 1} ${dB(a.level_db, AUX_OFF)}`)}"${faders.online ? '' : ' disabled'}></div>
-      <span class="mf-lbl">AUX ${i + 1}</span>
+      <span class="mf-lbl">${i + 1}</span>
     </div>`).reverse().join('');
   const width = g.channels ? `${g.channels} CH` : '';
   const rx = insRx('sg', n, g); // its INSERT return in the bottom screw
   return `<section class="wbs-mod mf-mod sg-mod${faders.online ? '' : ' ir-idle'}${rx.cls}" data-mf-mod="${n}" aria-label="${esc(`M473 sub group ${n}`)}">
     <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>M473</span></div>
     <div class="mf-page sg-page">
+      <!-- INSERT and CH ON over the screen, the AUXes on the right over the meter, the fader the whole height, the meter
+           and the tape at the foot (user, 2026-12-10: "i would like the fader larger here. aux move to the right above the
+           meter. meter and masking downward... ch on and insert above the dot matrix screen") -->
+      <div class="mf-foot-keys sg-top">
+        ${insKey(g, `INS SG ${n}`)}
+        <button type="button" class="wr-chon${g.on ? ' lit' : ''}" data-mf-key="on" aria-pressed="${g.on}" title="ON"${faders.online ? '' : ' disabled'}><span>ON</span></button>
+      </div>
       ${pick(g)}
       <div class="mf-winks">${winkRow('M1', wink('data-mf-key="m1"', g.m1, 'MASTER 1 (left)', true), wink('data-mf-key="m2"', g.m2, 'MASTER 2 (right)', 'green'), 'M2')}</div>
-      <div class="mf-auxes sg-auxes">${aux}</div>
       <div class="mf-fm sg-fm" data-strip-meter="${n}">
+        <div class="mf-auxes sg-auxes"><span class="sg-aux-hd">AUX</span>${aux}</div>
         <div class="pgf mf-pg" style="--pos:${pgPos(g.level_db)}">${MF_SCALE}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
           <input type="range" class="pgf-range" data-mf="lvl" min="0" max="1" step="0.001" value="${pgPos(g.level_db).toFixed(3)}" aria-label="${esc(`group ${n} level`)}" title="${esc(`Level ${dB(g.level_db, FADER_OFF)} (bottom = off; double-click: 0 dB, the top)`)}"${faders.online ? '' : ' disabled'}></div>
         ${meterOf(g, esc(width))}
       </div>
     </div>
     ${maskingTape(names, String(n), g.label ? g.label.toUpperCase().slice(0, 12) : `GROUP ${n}`, { cls: 'mf-name', attrs: ` data-sg-name="${n}"` })}
-    <div class="mf-foot-keys mf-foot-route sg-foot">
-      ${insKey(g, `INS SG ${n}`)}
-      <button type="button" class="wr-chon${g.on ? ' lit' : ''}" data-mf-key="on" aria-pressed="${g.on}" title="ON"${faders.online ? '' : ' disabled'}><span>ON</span></button>
-    </div>
     <div class="wbs-mod-does">SUB GROUP</div>
     ${rx.html}
   </section>`;
