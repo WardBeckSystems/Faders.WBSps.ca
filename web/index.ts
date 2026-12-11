@@ -5,6 +5,7 @@
  * (Faders.WBSps.ca/rust → /api/faders). Without the TAP: dim.
  */
 
+import { patchRack } from '../../src/modules/rack-patch';
 import { StripMeters } from './strip-meter';
 import { racks } from '../../src/audio/engine/racks';
 import { shownFrames } from '../../src/modules/visible-loop';
@@ -227,7 +228,8 @@ export class FadersView {
     const html = `<div class="wbs-bay mf-bay">${mods}</div>`;
     if (html === this.built && this.el.querySelector('.mf-bay')) return;
     this.built = html;
-    this.el.innerHTML = html;
+    // only the modules that changed are drawn again (src/modules/rack-patch.ts)
+    patchRack(this.el, html);
     this.meters.bind(this.el);
     this.stamp = -1;
     // the key just pressed carries on its wink where it was (faders.css .mf-wink-now)

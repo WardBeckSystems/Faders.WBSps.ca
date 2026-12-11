@@ -12,6 +12,7 @@
  * ON with the INSERT key beside it (its return patched in the INPUTS router, INS SG n), and its masking tape. Sub-group 1 starts on the placement's mix.
  */
 
+import { patchRack } from '../../src/modules/rack-patch';
 import { ELMA_KNOB } from '../../WebRouter/src/ams81';
 import { StripMeters, stripBars, stripVu } from './strip-meter';
 import { PG_CAP, installPgDefs, pgCapAttr } from '../../src/modules/pg-fader';
@@ -191,7 +192,8 @@ export class SummingView {
       const mix = placement()?.mix;
       if (!done && mix && !faders.group(1).flow) faders.set({ group: 1, flow: mix });
     }
-    this.el.innerHTML = `<div class="wbs-bay mf-bay sg-bay">${Array.from({ length: GROUPS }, (_, i) => m473Html(i + 1)).join('')}${m479Html()}</div>`;
+    // only the modules that changed are drawn again (src/modules/rack-patch.ts)
+    patchRack(this.el, `<div class="wbs-bay mf-bay sg-bay">${Array.from({ length: GROUPS }, (_, i) => m473Html(i + 1)).join('')}${m479Html()}</div>`);
     this.stamp = -1;
     this.meters.bind(this.el);
   }
