@@ -40,7 +40,9 @@ export class FadersView {
     this.follow();
     onPlacement(() => this.follow());
     // a name or a tape changed in another window (the statebase)
-    onState(() => true, () => this.render());
+    // only the faders' own keys, the placement's and names (user, 2026-12-10: "when i let go of a fader things get
+    // slow": every statebase change rebuilt all the strips)
+    onState((k) => /^xtm\.(faders|placement)|names/.test(k), () => this.render());
     this.fromAddress();
     this.render();
     window.addEventListener('hashchange', () => this.fromAddress());
@@ -58,7 +60,8 @@ export class FadersView {
       if (r) this.send(r, false);
     });
     this.el.addEventListener('pointerdown', (e) => { if ((e.target as HTMLElement).closest('input[data-mf]')) this.held = true; });
-    window.addEventListener('pointerup', () => { if (this.held) { this.held = false; this.render(); } });
+    // let go: rebuilt only if a rebuild was held back while the fader moved (render() returned early)
+    window.addEventListener('pointerup', () => { if (this.held) { this.held = false; if (this.owed) this.render(); } });
     this.el.addEventListener('dblclick', (e) => {
       const r = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-mf]');
       if (!r) return;
@@ -173,7 +176,8 @@ export class FadersView {
 
   private render(): void {
     installPgDefs();
-    if (this.held || tapeBusy(this.el)) return;
+    if (this.held || tapeBusy(this.el)) { this.owed = true; return; }
+    this.owed = false;
     if (this.mic !== null) {
       // the M470R in the rack's first place, its microphone over the rest (as a module's deep settings)
       const n = this.mic;
@@ -198,6 +202,8 @@ export class FadersView {
     } else this.winked = null;
   }
   private winked: { n: number; k: string; at: number } | null = null;
+  /** a rebuild asked for while a fader was held */
+  private owed = false;
 
   /** Each frame the rack shows and the TAP spoke: the meter bars (0 at the top = 0 dBFS, the foot −60). */
   private lastFrame = 0;

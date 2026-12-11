@@ -106,7 +106,7 @@ export class SummingView {
     faders.watch(this.el);
     racks.onChange(() => this.render());
     racks.watch(this.el);
-    onState(() => true, () => this.render());
+    onState((k) => /^xtm\.(faders|summing|placement)|names/.test(k), () => this.render()); // its own keys only
     this.render();
     this.el.addEventListener('change', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-sg-group]');
@@ -119,7 +119,7 @@ export class SummingView {
       if (r) this.send(r, false);
     });
     this.el.addEventListener('pointerdown', (e) => { if ((e.target as HTMLElement).closest('input[data-mf]')) this.held = true; });
-    window.addEventListener('pointerup', () => { if (this.held) { this.held = false; this.render(); } });
+    window.addEventListener('pointerup', () => { if (this.held) { this.held = false; if (this.owed) this.render(); } }); // let go: rebuilt only if one was held back
     this.el.addEventListener('dblclick', (e) => {
       const r = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-mf]');
       if (!r) return;
@@ -146,6 +146,9 @@ export class SummingView {
     return this;
   }
 
+  /** a rebuild asked for while a fader was held */
+  private owed = false;
+
   private send(r: HTMLInputElement, now: boolean): void {
     const n = +r.closest<HTMLElement>('[data-mf-mod]')!.dataset.mfMod!, k = r.dataset.mf!, v = k === 'lvl' ? faderDb(+r.value) : +r.value;
     const am = /^am(\d)$/.exec(k);
@@ -169,7 +172,8 @@ export class SummingView {
 
   private render(): void {
     installPgDefs();
-    if (this.held || tapeBusy(this.el)) return;
+    if (this.held || tapeBusy(this.el)) { this.owed = true; return; }
+    this.owed = false;
     // sub-group 1 starts on the placement's mix (once, in this browser)
     if (!this.seeded && faders.online && faders.s.groups.length) {
       this.seeded = true;
