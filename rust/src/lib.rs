@@ -26,6 +26,13 @@
 //! between the router and the fader (user, 2026-12-10); the module's own IN key is its bypass. The COMPRESSOR starts out
 //! (M466 … M466.4 are the COMPRESSOR rack's too).
 //!
+//! Then the INSERT point (user, 2026-12-10: "each M470A needs this patchable thing as well"), still before the fader:
+//! EQ → COMPRESSOR → INSERT → fader. Switched in (`ins`), the signal so far goes out on wbs-faders-ins-<n> (the
+//! strip's width; "M470F CH n INSERT SEND") and comes back from the ROUTER's insert return for the channel,
+//! wbs-router-ins-ch-<n> (INS CH n, a destination in the INPUTS router: "if it's routed there to that input in the
+//! input section, this is the way"; its first channel). Nothing routed there: no return flow, the send only, the signal
+//! dry. Out: no send.
+//!
 //! SOLO (the M470A's): solo in place. While any strip is soloed, MASTER and SUB carry only the soloed strips; the
 //! AUX sends are untouched (pre and post as ever).
 //!
@@ -37,10 +44,10 @@
 //! (its ON in, its level above off); closed when the last one lets go. Listed in GET as `outs`.
 //!
 //! GET  /api/faders   {channels: [{ch, stereo, flow, label, sens_db, filt, comp, filt_module, comp_module,
-//!                    level_db, pan, on, solo, m1, m2, subs: [8], aux: [{level_db,
+//!                    ins, ins_send, ins_ret, ins_label (the return's label, "" while nothing comes back), level_db, pan, on, solo, m1, m2, subs: [8], aux: [{level_db,
 //!                    pre, on}] ×4, dbfs}] ×24, groups,  buses: {master|sub|aux: {flow, dbfs}},
 //!                    outs: [{flow, label, bus: "sub"|"aux", n}] (the summing outputs made now), error}
-//! POST /api/faders   {ch: 1…24, flow?, sens_db?, filt?, comp?, level_db?, pan?, push?, pull?, on?, solo?, m1?, m2?,
+//! POST /api/faders   {ch: 1…24, flow?, sens_db?, filt?, comp?, ins?, level_db?, pan?, push?, pull?, on?, solo?, m1?, m2?,
 //!                    subs?: [bool ×8] | {"n": bool}}
 //!                    {ch: 1…24, aux: 1…4, level_db?, pre?, on?}
 //! THE SUB-GROUPS (M473, the SUMMING tab; user, 2026-12-09: "this is a sub group module summing point", "busses can
@@ -54,11 +61,15 @@
 //! Each sub-group has the strips' two inserts, EQ then COMPRESSOR (`filt`, `comp`), on its folded stereo, before its
 //! LEVEL / ON go onto the masters and auxes: SUB-GROUP 1 … 8 → EQ M462B.31 … M462B.38, COMPRESSOR M466.31 … M466.38,
 //! sent as 2-channel flows wbs-faders-gfilt-<n>, wbs-faders-gcomp-<n> ("M473 SUB-GROUP n EQ SEND"), wired and dry
-//! as a strip's. Both in from the start (their modules are the groups' own) and wired at start-up.
+//! as a strip's. Both in from the start (their modules are the groups' own) and wired at start-up. Then the group's
+//! INSERT point (user, 2026-12-10: "the sub groups need an insert point", "and that should be compression pre fader"),
+//! as a strip's: EQ → COMPRESSOR → INSERT → level; send wbs-faders-gins-<n> (2 ch, "M473 SUB-GROUP n INSERT SEND"),
+//! return the ROUTER's INS SG n, wbs-router-ins-sg-<n> (1 ch to both sides, more: the first two).
 //!
-//! GET  /api/faders   … groups: [{group, flow, label, channels, filt, comp, filt_module, comp_module, level_db, on,
-//!                    m1, m2, aux: [{level_db, pre, on}] ×4, dbfs: [channels]}] ×8
-//! POST /api/faders   {group: 1…8, flow?, filt?, comp?, level_db?, on?, m1?, m2?}
+//! GET  /api/faders   … groups: [{group, flow, label, channels, filt, comp, filt_module, comp_module, ins, ins_send,
+//!                    ins_ret, ins_label, level_db, on, m1, m2, aux: [{level_db, pre, on}] ×4, dbfs: [channels]}] ×8
+//! POST /api/faders   {group: 1…8, flow?, filt?, comp?, ins?, level_db?, on?, m1?, m2?}
+//! (`ins_ret` is fixed: patched in the ROUTER, POST /api/router {ins_ch | ins_sg: n, inputs: [flow]}.)
 //!                    {group: 1…8, aux: 1…4, level_db?, pre?, on?}
 //! THE AUX MASTERS (M479; user, 2026-12-09: "aux 1234 need an M479 aux summing module"): AUX 1 … 4 each a LEVEL
 //! (−60 off … +10 dB) and ON, after the sum, before the transmitters (wbs-faders-aux, wbs-faders-a<n>).
@@ -90,7 +101,10 @@ pub const AUX_RANGE: [f64; 2] = [-60.0, 10.0];
 pub const SENS_RANGE: [f64; 2] = [-20.0, 20.0];
 /// the two inserts, in the order the signal meets them
 pub const INSERTS: [&str; 2] = ["filt", "comp"];
-const INSERT_NAME: [&str; 2] = ["EQ", "COMPRESSOR"];
+/// their names, then the INSERT point's (slot 2 of the sends and returns)
+const INSERT_NAME: [&str; 3] = ["EQ", "COMPRESSOR", "INSERT"];
+/// the sends and returns each strip and group has: EQ, COMPRESSOR, the INSERT point
+const W: usize = 3;
 
 /// SENSITIVITY, the input trim
 pub fn sens_gain(db: f64) -> f64 {
@@ -111,6 +125,19 @@ pub fn insert_module(k: usize, which: usize) -> String {
 /// The rack module sub-group `g` (0-based) is wired to for insert `which`: M462B.31 … .38, M466.31 … .38.
 pub fn group_insert_module(g: usize, which: usize) -> String {
     format!("{}.{}", if which == 0 { "M462B" } else { "M466" }, 31 + g)
+}
+/// The INSERT point's send of strip `k` / sub-group `g`, and its return (the ROUTER's insert-return destination).
+pub fn ins_send_flow(k: usize) -> String {
+    format!("wbs-faders-ins-{}", k + 1)
+}
+pub fn group_ins_send_flow(g: usize) -> String {
+    format!("wbs-faders-gins-{}", g + 1)
+}
+pub fn ins_ret_flow(k: usize) -> String {
+    format!("wbs-router-ins-ch-{}", k + 1)
+}
+pub fn group_ins_ret_flow(g: usize) -> String {
+    format!("wbs-router-ins-sg-{}", g + 1)
 }
 /// The flow sub-group `g` sends to its insert `which` (2 ch).
 pub fn group_send_flow(g: usize, which: usize) -> String {
@@ -199,6 +226,10 @@ pub struct Strip {
     pub sens_db: f64,
     /// FILTER, COMPRESSOR switched in
     pub ins: [bool; 2],
+    /// the INSERT point in (after the COMPRESSOR, before the fader)
+    pub point: bool,
+    /// the return's label while it comes back ("" else)
+    pub ins_label: String,
     pub level_db: f64,
     pub pan: f64,
     /// PUSH, depth: −1 closer … +1 away; PULL, height: −1 pull down … +1 pull up (user, 2026-12-09: "we need push that is
@@ -228,6 +259,8 @@ impl Strip {
             // between the router and the fader"; the module's own IN key is the bypass); the COMPRESSOR out (M466 …
             // M466.4 are the COMPRESSOR rack's too)
             ins: [true, false],
+            point: false,
+            ins_label: String::new(),
             level_db: 0.0,
             pan: 0.0,
             push: 0.0,
@@ -283,6 +316,9 @@ pub struct Group {
     pub channels: usize,
     /// EQ, COMPRESSOR switched in (on the folded stereo); both in from the start (their modules are the groups' own)
     pub ins: [bool; 2],
+    /// the INSERT point in (after the COMPRESSOR, before the level), and its return's label
+    pub point: bool,
+    pub ins_label: String,
     pub level_db: f64,
     pub on: bool,
     pub m1: bool,
@@ -294,7 +330,7 @@ pub struct Group {
 
 impl Group {
     pub fn new() -> Group {
-        Group { flow: String::new(), label: String::new(), channels: 0, ins: [true; 2], level_db: 0.0, on: true, m1: true, m2: true,
+        Group { flow: String::new(), label: String::new(), channels: 0, ins: [true; 2], point: false, ins_label: String::new(), level_db: 0.0, on: true, m1: true, m2: true,
             aux: [Aux { level_db: AUX_RANGE[0], pre: false, on: true }; 4], peak: Vec::new(), g: [0.0; NC] }
     }
     pub fn post(&self) -> f64 {
@@ -396,7 +432,7 @@ struct Rack {
     /// the summing outputs made on demand (SUB 1 … 8, AUX 1 … 4)
     dyn_outs: [Option<Arc<MxlFlow>>; DYN],
     /// each strip's insert sends (EQ, COMPRESSOR), then each sub-group's (at STRIPS + g)
-    sends: Vec<[Option<Arc<MxlFlow>>; 2]>,
+    sends: Vec<[Option<Arc<MxlFlow>>; W]>,
     error: String,
 }
 
@@ -422,7 +458,7 @@ pub fn status() -> Value {
             let mut d = db(&s.peak);
             d.resize(w, -120.0);
             json!({"ch": k + 1, "stereo": stereo(k), "flow": s.flow, "label": s.label, "sens_db": s.sens_db, "filt": s.ins[0], "comp": s.ins[1],
-                "filt_module": insert_module(k, 0), "comp_module": insert_module(k, 1), "level_db": s.level_db, "pan": s.pan, "push": s.push, "pull": s.pull, "on": s.on, "solo": s.solo,
+                "filt_module": insert_module(k, 0), "comp_module": insert_module(k, 1), "ins": s.point, "ins_send": ins_send_flow(k), "ins_ret": ins_ret_flow(k), "ins_label": s.ins_label, "level_db": s.level_db, "pan": s.pan, "push": s.push, "pull": s.pull, "on": s.on, "solo": s.solo,
                 "m1": s.m1, "m2": s.m2, "subs": s.subs, "aux": s.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>(),
                 "dbfs": d})
         })
@@ -446,7 +482,7 @@ pub fn status() -> Value {
         .map(|(k, g)| {
             let mut d = db(&g.peak);
             d.resize(if g.flow.is_empty() { 1 } else { g.channels.max(1) }, -120.0);
-            json!({"group": k + 1, "sub": k + 1, "flow": g.flow, "label": if g.flow.is_empty() { format!("SUB {}", k + 1) } else { g.label.clone() }, "channels": if g.flow.is_empty() { 1 } else { g.channels }, "filt": g.ins[0], "comp": g.ins[1], "filt_module": group_insert_module(k, 0), "comp_module": group_insert_module(k, 1), "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
+            json!({"group": k + 1, "sub": k + 1, "flow": g.flow, "label": if g.flow.is_empty() { format!("SUB {}", k + 1) } else { g.label.clone() }, "channels": if g.flow.is_empty() { 1 } else { g.channels }, "filt": g.ins[0], "comp": g.ins[1], "filt_module": group_insert_module(k, 0), "comp_module": group_insert_module(k, 1), "ins": g.point, "ins_send": group_ins_send_flow(k), "ins_ret": group_ins_ret_flow(k), "ins_label": g.ins_label, "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
                 "aux": g.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>(), "dbfs": d})
         })
         .collect();
@@ -462,12 +498,12 @@ fn num(d: &Map<String, Value>, k: &str, r: [f64; 2]) -> Result<Option<f64>, Stri
 }
 
 /// The rack's own outputs: no sub-group or strip may take them (a loop; SUB n reaches M473 n directly, never over a flow).
-/// The insert sends too (wbs-faders-filt-<n>, -comp-<n>, -gfilt-<n>, -gcomp-<n>).
+/// The insert sends too (wbs-faders-filt-<n>, -comp-<n>, -ins-<n>, -gfilt-<n>, -gcomp-<n>, -gins-<n>).
 fn own_out(v: &str) -> bool {
     OUTS.iter().any(|o| o.0 == v)
         || (0..DYN).any(|j| dyn_out(j).0 == v)
-        || (0..STRIPS).any(|k| (0..2).any(|w| send_flow(k, w) == v))
-        || (0..GROUPS).any(|g| (0..2).any(|w| group_send_flow(g, w) == v))
+        || (0..STRIPS).any(|k| (0..W).any(|w| Slot::Strip(k).send(w) == v))
+        || (0..GROUPS).any(|g| (0..W).any(|w| Slot::Group(g).send(w) == v))
 }
 
 fn post_group(d: &Map<String, Value>) -> Result<Value, String> {
@@ -515,6 +551,14 @@ fn post_group(d: &Map<String, Value>) -> Result<Value, String> {
                         g.ins[w] = on;
                         switched.push((w, on));
                     }
+                }
+            }
+            if let Some(v) = d.get("ins") {
+                let on = wbs_pyshim::truthy(v);
+                if g.point != on {
+                    g.point = on;
+                    g.ins_label.clear();
+                    switched.push((2, on));
                 }
             }
             if let Some(f) = flow {
@@ -589,7 +633,7 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
         let push = num(d, "push", [-1.0, 1.0])?;
         let pull = num(d, "pull", [-1.0, 1.0])?;
         let sens = num(d, "sens_db", SENS_RANGE)?;
-        let ins: [Option<bool>; 2] = std::array::from_fn(|w| d.get(INSERTS[w]).map(wbs_pyshim::truthy));
+        let ins: [Option<bool>; W] = std::array::from_fn(|w| d.get(if w < 2 { INSERTS[w] } else { "ins" }).map(wbs_pyshim::truthy));
         let subs = match d.get("subs") {
             None => None,
             Some(v) => {
@@ -628,11 +672,15 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
         let mut switched = Vec::new();
         for (w, v) in ins.iter().enumerate() {
             if let Some(on) = *v {
-                if s.ins[w] != on {
-                    s.ins[w] = on;
+                let cur = if w < 2 { &mut s.ins[w] } else { &mut s.point };
+                if *cur != on {
+                    *cur = on;
                     switched.push((w, on));
                 }
             }
+        }
+        if ins[2] == Some(false) {
+            s.ins_label.clear();
         }
         if !switched.is_empty() {
             REV.fetch_add(1, Ordering::AcqRel);
@@ -695,9 +743,26 @@ impl Slot {
         }
     }
     fn send(self, w: usize) -> String {
+        match (self, w) {
+            (Slot::Strip(k), 2) => ins_send_flow(k),
+            (Slot::Group(g), 2) => group_ins_send_flow(g),
+            (Slot::Strip(k), _) => send_flow(k, w),
+            (Slot::Group(g), _) => group_send_flow(g, w),
+        }
+    }
+    /// what comes back: the rack module's output, or the INSERT point's router return
+    fn ret(self, w: usize) -> String {
+        match (self, w) {
+            (Slot::Strip(k), 2) => ins_ret_flow(k),
+            (Slot::Group(g), 2) => group_ins_ret_flow(g),
+            _ => rack_out(&self.module(w)),
+        }
+    }
+    /// switched in now
+    fn on(self, r: &Rack, w: usize) -> bool {
         match self {
-            Slot::Strip(k) => send_flow(k, w),
-            Slot::Group(g) => group_send_flow(g, w),
+            Slot::Strip(k) => if w < 2 { r.strips[k].ins[w] } else { r.strips[k].point },
+            Slot::Group(g) => if w < 2 { r.groups[g].ins[w] } else { r.groups[g].point },
         }
     }
     /// its place in Rack::sends (and the worker's rets / 2)
@@ -739,22 +804,26 @@ fn ensure_send(r: &mut Rack, at: Slot, w: usize) -> Arc<MxlFlow> {
     let e = engine();
     let f = Arc::new(MxlFlow::new(&e.shm_base_dir(), &e.domain_id(), &id, &label, RATE, ch, RATE as usize * RING_S, 256, "rack"));
     wbs_mxl::register_flow(f.clone());
-    wbs_log::info("faders", &format!("writing {id} ({ch} ch) to {}", at.module(w)));
+    wbs_log::info("faders", &format!("writing {id} ({ch} ch) to {}", if w == 2 { "the ROUTER".to_string() } else { at.module(w) }));
     r.sends[at.index()][w] = Some(f.clone());
     f
 }
 
 /// Insert `w` of a strip or sub-group switched in (its send made, the module pointed at it) or out (the module let
 /// go of, if it is still ours, and the send closed).
+/// The INSERT point (w 2) has no module: its send made or closed, the ROUTER does the rest.
 fn link(at: Slot, w: usize, on: bool) {
-    let id = at.module(w);
+    let id = if w == 2 { String::new() } else { at.module(w) };
     let send = at.send(w);
-    if on {
+    if w == 2 && on {
+        ensure_send(&mut lock(rack()), at, w);
+        wbs_log::info("faders", &format!("{} INSERT in: {send} → the ROUTER, back from {}", at.name(), at.ret(w)));
+    } else if on {
         ensure_send(&mut lock(rack()), at, w);
         rack_post(json!({"id": id, "source": send}));
         wbs_log::info("faders", &format!("{} {} in: {id}", at.name(), INSERT_NAME[w]));
     } else {
-        if rack_source(&id).as_deref() == Some(send.as_str()) {
+        if w < 2 && rack_source(&id).as_deref() == Some(send.as_str()) {
             rack_post(json!({"id": id, "source": ""}));
         }
         if let Some(f) = lock(rack()).sends[at.index()][w].take() {
@@ -762,6 +831,15 @@ fn link(at: Slot, w: usize, on: bool) {
             f.close();
         }
         wbs_log::info("faders", &format!("{} {} out", at.name(), INSERT_NAME[w]));
+    }
+}
+
+/// The label of what comes back into the INSERT point of `at` ("" while nothing does).
+fn set_ins_label(at: Slot, l: String) {
+    let mut r = lock(rack());
+    match at {
+        Slot::Strip(k) => r.strips[k].ins_label = l,
+        Slot::Group(g) => r.groups[g].ins_label = l,
     }
 }
 
@@ -874,8 +952,9 @@ fn ensure_outs() -> [Arc<MxlFlow>; 3] {
 fn worker() {
     let mut rev = u64::MAX;
     let mut ins: Vec<In> = Vec::new();
-    // the inserts' returns: strip k, insert w at k * 2 + w, sub-group g at (STRIPS + g) * 2 + w ("" while switched out)
-    let mut rets: Vec<In> = (0..(STRIPS + GROUPS) * 2).map(|_| In::new("")).collect();
+    // the inserts' returns (EQ, COMPRESSOR, INSERT): strip k, slot w at k * W + w, sub-group g at (STRIPS + g) * W + w
+    // ("" while switched out)
+    let mut rets: Vec<In> = (0..(STRIPS + GROUPS) * W).map(|_| In::new("")).collect();
     let mut tries = Instant::now() - Duration::from_secs(10);
     let mut quiet = Instant::now();
     let step = 1.0 - (-1.0 / (RAMP_S * RATE as f64)).exp();
@@ -918,14 +997,10 @@ fn worker() {
             }
             let ret_want: Vec<String> = {
                 let r = lock(rack());
-                (0..(STRIPS + GROUPS) * 2)
+                (0..(STRIPS + GROUPS) * W)
                     .map(|i| {
-                        let at = Slot::of(i / 2);
-                        let on = match at {
-                            Slot::Strip(k) => r.strips[k].ins[i % 2],
-                            Slot::Group(g) => r.groups[g].ins[i % 2],
-                        };
-                        if on { rack_out(&at.module(i % 2)) } else { String::new() }
+                        let at = Slot::of(i / W);
+                        if at.on(&r, i % W) { at.ret(i % W) } else { String::new() }
                     })
                     .collect()
             };
@@ -953,15 +1028,20 @@ fn worker() {
                 if x.src.is_empty() || x.r.is_some() {
                     continue;
                 }
+                let (at, w) = (Slot::of(i / W), i % W);
                 match Reader::open(&x.src) {
                     Some(rd) => {
                         x.cursor = rd.head().unwrap_or(0);
+                        if w == 2 {
+                            set_ins_label(at, rd.label());
+                        }
                         x.r = Some(rd);
                     }
-                    None => {
-                        let at = Slot::of(i / 2);
-                        why.push(format!("{} {}: {} not running (dry)", at.name(), INSERT_NAME[i % 2], at.module(i % 2)))
+                    None if w == 2 => {
+                        set_ins_label(at, String::new());
+                        why.push(format!("{} INSERT: {} not found (dry)", at.name(), x.src))
                     }
+                    None => why.push(format!("{} {}: {} not running (dry)", at.name(), INSERT_NAME[w], at.module(w))),
                 }
             }
             for (k, i) in ins.iter_mut().enumerate() {
@@ -1062,14 +1142,15 @@ fn worker() {
                         src.iter().enumerate().map(|(i, v)| v * (g0 + (g1 - g0) * (i + 1) as f64 / n as f64)).collect()
                     })
                     .collect();
-                // the inserts, EQ then COMPRESSOR: out on the send, back from the module (dry if it is not running)
-                for wh in 0..2 {
-                    if !s.ins[wh] {
+                // the inserts, EQ then COMPRESSOR, then the INSERT point: out on the send, back from the module or the
+                // ROUTER's return (dry if it is not running / nothing is routed there)
+                for wh in 0..W {
+                    if !(if wh < 2 { s.ins[wh] } else { s.point }) {
                         continue;
                     }
                     let Some(f) = &sends[k][wh] else { continue };
                     wbs_mxl::write_planar(f, &sig);
-                    let x = &mut rets[k * 2 + wh];
+                    let x = &mut rets[k * W + wh];
                     if x.alive() {
                         let a = x.avail().min(n);
                         let mut b = x.take(a);
@@ -1118,16 +1199,16 @@ fn worker() {
                     }
                     (l, rr)
                 };
-                // its inserts, EQ then COMPRESSOR, on the folded stereo before its level: out on the send, back from
-                // the module (dry if it is not running)
+                // its inserts, EQ then COMPRESSOR then the INSERT point, on the folded stereo before its level: out on
+                // the send, back from the module or the ROUTER's return (dry if not running / nothing routed there)
                 let mut st = vec![l, rr];
-                for wh in 0..2 {
-                    if !g.ins[wh] {
+                for wh in 0..W {
+                    if !(if wh < 2 { g.ins[wh] } else { g.point }) {
                         continue;
                     }
                     let Some(f) = &sends[STRIPS + gi][wh] else { continue };
                     wbs_mxl::write_planar(f, &st);
-                    let x = &mut rets[(STRIPS + gi) * 2 + wh];
+                    let x = &mut rets[(STRIPS + gi) * W + wh];
                     if x.alive() {
                         let a = x.avail().min(n);
                         let mut b = x.take(a);
@@ -1193,10 +1274,10 @@ fn file() -> PathBuf {
 fn save() {
     let v = {
         let r = lock(rack());
-        json!({"channels": r.strips.iter().map(|s| json!({"flow": s.flow, "sens_db": s.sens_db, "filt": s.ins[0], "comp": s.ins[1], "level_db": s.level_db, "pan": s.pan, "push": s.push, "pull": s.pull, "on": s.on, "solo": s.solo, "m1": s.m1, "m2": s.m2,
+        json!({"channels": r.strips.iter().map(|s| json!({"flow": s.flow, "sens_db": s.sens_db, "filt": s.ins[0], "comp": s.ins[1], "ins": s.point, "level_db": s.level_db, "pan": s.pan, "push": s.push, "pull": s.pull, "on": s.on, "solo": s.solo, "m1": s.m1, "m2": s.m2,
             "subs": s.subs, "aux": s.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>()})).collect::<Vec<_>>(),
             "aux_masters": r.aux_masters.iter().map(|a| json!({"level_db": a.level_db, "on": a.on})).collect::<Vec<_>>(),
-            "groups": r.groups.iter().map(|g| json!({"flow": g.flow, "filt": g.ins[0], "comp": g.ins[1], "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
+            "groups": r.groups.iter().map(|g| json!({"flow": g.flow, "filt": g.ins[0], "comp": g.ins[1], "ins": g.point, "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
                 "aux": g.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>()})).collect::<Vec<_>>()})
     };
     let f = file();
@@ -1230,6 +1311,7 @@ fn load_groups(v: &Value, groups: &mut [Group]) {
         let g = &mut groups[k];
         g.flow = x.get("flow").and_then(Value::as_str).filter(|v| !own_out(v)).unwrap_or_default().to_string();
         g.ins = [b(x, "filt", true), b(x, "comp", true)];
+        g.point = b(x, "ins", false);
         g.level_db = f(x, "level_db", 0.0).clamp(FADER_RANGE[0], FADER_RANGE[1]);
         g.on = b(x, "on", true);
         g.m1 = b(x, "m1", true);
@@ -1252,6 +1334,7 @@ fn load_into(v: &Value, strips: &mut [Strip]) {
         s.flow = x.get("flow").and_then(Value::as_str).unwrap_or_default().to_string();
         s.sens_db = f(x, "sens_db", 0.0).clamp(SENS_RANGE[0], SENS_RANGE[1]);
         s.ins = [b(x, "filt", true), b(x, "comp", false)];
+        s.point = b(x, "ins", false);
         s.level_db = f(x, "level_db", 0.0).clamp(FADER_RANGE[0], FADER_RANGE[1]);
         s.pan = f(x, "pan", 0.0).clamp(-1.0, 1.0);
         s.push = f(x, "push", 0.0).clamp(-1.0, 1.0);
@@ -1284,14 +1367,12 @@ pub fn start() {
     restore();
     REV.fetch_add(1, Ordering::AcqRel);
     std::thread::Builder::new().name("faders".into()).spawn(worker).ok();
-    // the inserts saved switched in: wired to their modules again once the racks are up
+    // the inserts saved switched in (and the INSERT points' sends): wired to their modules again once the racks are up
     std::thread::spawn(|| {
         std::thread::sleep(Duration::from_secs(2));
         let on: Vec<(Slot, usize)> = {
             let r = lock(rack());
-            let strips = (0..STRIPS).flat_map(|k| (0..2).map(move |w| (k, w))).filter(|&(k, w)| r.strips[k].ins[w]).map(|(k, w)| (Slot::Strip(k), w));
-            let groups = (0..GROUPS).flat_map(|g| (0..2).map(move |w| (g, w))).filter(|&(g, w)| r.groups[g].ins[w]).map(|(g, w)| (Slot::Group(g), w));
-            strips.chain(groups).collect()
+            (0..STRIPS).map(Slot::Strip).chain((0..GROUPS).map(Slot::Group)).flat_map(|at| (0..W).map(move |w| (at, w))).filter(|&(at, w)| at.on(&r, w)).collect()
         };
         for (at, w) in on {
             link(at, w, true);
@@ -1502,6 +1583,31 @@ mod tests {
         assert!((20.0 * sens_gain(6.0).log10() - 6.0).abs() < 1e-9);
         assert!((20.0 * sens_gain(40.0).log10() - 20.0).abs() < 1e-9, "no more than +20");
         assert!((20.0 * sens_gain(-40.0).log10() + 20.0).abs() < 1e-9, "no less than −20");
+    }
+
+    #[test]
+    fn the_insert_points() {
+        // strips: send at the strip's width, back from the ROUTER's INS CH n
+        assert_eq!(Slot::Strip(0).send(2), "wbs-faders-ins-1");
+        assert_eq!(Slot::Strip(23).ret(2), "wbs-router-ins-ch-24");
+        assert_eq!(Slot::Strip(2).label(2), "M470F CH 3 INSERT SEND");
+        assert_eq!(Slot::Strip(0).channels(), 1);
+        // groups: 2 ch, back from INS SG n
+        assert_eq!(Slot::Group(0).send(2), "wbs-faders-gins-1");
+        assert_eq!(Slot::Group(7).ret(2), "wbs-router-ins-sg-8");
+        assert_eq!(Slot::Group(4).label(2), "M473 SUB-GROUP 5 INSERT SEND");
+        // the EQ / COMPRESSOR returns are still the modules' outputs
+        assert_eq!(Slot::Group(0).ret(0), "wbs-rack-m462b-31");
+        assert_eq!(Slot::Strip(8).ret(0), "wbs-rack-m462a-11");
+        assert!(own_out("wbs-faders-ins-24") && own_out("wbs-faders-gins-8") && !own_out("wbs-router-ins-ch-1"), "the sends are the rack's own");
+        // out from the start; an older file: out; a saved one kept
+        assert!(!Strip::new().point && !Group::new().point);
+        let v = serde_json::json!({"channels": [{"flow": "x"}, {"ins": true}], "groups": [{"flow": ""}, {"ins": true}]});
+        let mut strips = vec![Strip::new(), Strip::new()];
+        let mut groups = vec![Group::new(), Group::new()];
+        load_into(&v, &mut strips);
+        load_groups(&v, &mut groups);
+        assert!(!strips[0].point && strips[1].point && !groups[0].point && groups[1].point);
     }
 
     #[test]

@@ -9,7 +9,7 @@
  * red selector (SUB n alone, or a flow of any width summed in beside it: the placement's mix, a PRE-MIX bus …; never
  * the rack's own outputs), M1 · M2 onto the masters (folded to stereo: 4.0 and 5.1 by the ITU fold), the
  * four AUX sends as the M470R's (ON, PRE / PST, level; off its mono sum), the P&G fader with a meter bar per channel,
- * ON, and its masking tape. Sub-group 1 starts on the placement's mix.
+ * ON with the INSERT key beside it (its return patched in the INPUTS router, INS SG n), and its masking tape. Sub-group 1 starts on the placement's mix.
  */
 
 import { ELMA_KNOB } from '../../WebRouter/src/ams81';
@@ -21,13 +21,13 @@ import { maskingTape, tapeStore, editTape, tapeBusy } from '../../src/modules/ma
 import { placement } from '../../src/modules/venue/current';
 import { onState } from '../../src/state/statebase';
 import { faders, GROUPS, FADER_OFF, AUX_OFF, AUX_MAX, faderDb, type Group } from './faders';
-import { esc, pgPos, auxRot, MF_SCALE, key, wink, winkRow, dB } from './M470F';
+import { esc, pgPos, auxRot, MF_SCALE, key, wink, winkRow, dB, insKey } from './M470F';
 
 /** the sub-groups' names on their tapes, kept in this browser */
 const names = tapeStore('xtm.summing');
 
 /** the rack's own outputs (a loop; SUB n is already wired in directly) are never offered */
-const ownOut = (id: string) => /^wbs-faders-(master|sub|aux|s\d|a\d)$/.test(id) || /^wbs-faders-g?(filt|comp)-/.test(id);
+const ownOut = (id: string) => /^wbs-faders-(master|sub|aux|s\d|a\d)$/.test(id) || /^wbs-faders-g?(filt|comp|ins)-/.test(id);
 
 function pick(g: Group): string {
   const opts = racks.flows.filter((f) => !ownOut(f.id))
@@ -63,7 +63,8 @@ export function m473Html(n: number): string {
       </div>
     </div>
     ${maskingTape(names, String(n), g.label ? g.label.toUpperCase().slice(0, 12) : `GROUP ${n}`, { cls: 'mf-name', attrs: ` data-sg-name="${n}"` })}
-    <div class="mf-foot-keys mf-foot-route">
+    <div class="mf-foot-keys mf-foot-route sg-foot">
+      ${insKey(g, `INS SG ${n}`)}
       <button type="button" class="wr-chon${g.on ? ' lit' : ''}" data-mf-key="on" aria-pressed="${g.on}" title="ON"${faders.online ? '' : ' disabled'}><span>ON</span></button>
     </div>
     <div class="wbs-mod-does">SUB GROUP</div>
@@ -134,6 +135,7 @@ export class SummingView {
       const n = +mod.dataset.mfMod!, k = b.dataset.mfKey!, g = faders.group(n);
       const pre = /^pre(\d)$/.exec(k), aon = /^aon(\d)$/.exec(k);
       if (k === 'on' || k === 'm1' || k === 'm2') faders.set({ group: n, [k]: !g[k] });
+      else if (k === 'ins') faders.set({ group: n, ins: !g.ins });
       else if (aon) faders.set({ group: n, aux: +aon[1], on: g.aux[+aon[1] - 1].on === false });
       else if (pre) faders.set({ group: n, aux: +pre[1], pre: !g.aux[+pre[1] - 1].pre });
       this.render();

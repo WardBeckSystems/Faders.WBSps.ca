@@ -163,6 +163,7 @@ function routePage(c: FaderCh): string {
     </div>
     <!-- TRANSDUCER beside SENS (user, 2026-12-09: "beside the sens should be a button called Transducer, this should load the
          microphone selector from the data list"): opens this channel's microphone (mic-panel.ts), as holding the model number does -->
+    ${insKey(c, `INS CH ${c.ch}`)}
     <div class="mf-sens mf-xdcr">
       ${key('data-mf-key="mic"', false, 'amber', 'MIC', 'TRANSDUCER: pick this channel\'s microphone (maker, model, type, pattern) from the microphone list').replace(' disabled', '')}
       <span class="mf-lbl">TRANSDUCER</span>
@@ -170,6 +171,18 @@ function routePage(c: FaderCh): string {
     </div>
     <div class="mf-auxes">${aux}</div>
   </div>`;
+}
+
+/** The INSERT key (user, 2026-12-10: "each M470A needs this patchable thing as well"): lit when in. The return is
+ *  patched in the INPUTS router (its INS CH n / INS SG n destination: "whatever you route there comes back in"), so
+ *  the key alone; its tooltip names the send and the destination. */
+export function insKey(c: { ins?: boolean; ins_send?: string; ins_ret?: string; ins_label?: string }, dest = ''): string {
+  const back = c.ins_label ? `back: ${c.ins_label}` : `nothing routed to ${dest || 'its INS destination'}: dry`;
+  const title = `INSERT (after EQ and COMPRESSOR, before the fader): sends ${c.ins_send ?? ''} · returns from the INPUTS router's ${dest}${c.ins ? ` · ${back}` : ''}`;
+  return `<div class="mf-sens mf-xdcr mf-ins">
+      ${key('data-mf-key="ins"', !!c.ins, 'red', 'INS', title)}
+      <span class="mf-lbl">INSERT</span>
+    </div>`;
 }
 
 /** One M470F; `route`: the ROUTE page showing. */

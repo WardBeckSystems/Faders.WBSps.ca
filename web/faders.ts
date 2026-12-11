@@ -16,14 +16,21 @@ export interface Aux { level_db: number; pre: boolean; on?: boolean }
 export interface FaderCh {
   ch: number; stereo: boolean; flow: string; label: string; level_db: number; pan: number; on: boolean;
   m1: boolean; m2: boolean; subs: boolean[]; aux: Aux[]; dbfs: number[]; solo?: boolean;
-  /** the input SENSITIVITY trim, dB; the FILTER and COMPRESSOR inserts in (filtId / compId) */
-  sens_db?: number; filt?: boolean; comp?: boolean;
+  /** the input SENSITIVITY trim, dB; the EQ and COMPRESSOR inserts in (filtId / compId) */
+  sens_db?: number; filt?: boolean; comp?: boolean; filt_module?: string; comp_module?: string;
+  /** the INSERT point (after the COMPRESSOR, before the fader): in, its send, its ROUTER return (INS CH n) and what
+   *  comes back there ("" nothing) */
+  ins?: boolean; ins_send?: string; ins_ret?: string; ins_label?: string;
   /** PUSH depth −1 closer … +1 away, PICK height (the field is still `pull`) −1 down … +1 up */
   push?: number; pull?: number;
 }
 export interface Bus { flow: string; dbfs: number[] }
 /** an M473 sub-group: a flow of any width, its level and ON onto M1 / M2 (folded to stereo) and the four AUX */
-export interface Group { group: number; flow: string; label: string; channels: number; level_db: number; on: boolean; m1: boolean; m2: boolean; aux: Aux[]; dbfs: number[] }
+export interface Group {
+  group: number; flow: string; label: string; channels: number; level_db: number; on: boolean; m1: boolean; m2: boolean; aux: Aux[]; dbfs: number[];
+  /** its EQ and COMPRESSOR (M462B.31 … / M466.31 …), then the INSERT point (send, ROUTER return INS SG n, what comes back) */
+  filt?: boolean; comp?: boolean; filt_module?: string; comp_module?: string; ins?: boolean; ins_send?: string; ins_ret?: string; ins_label?: string;
+}
 /** an AUX master (M479) */
 export interface AuxMaster { level_db: number; on: boolean }
 export interface Faders { channels: FaderCh[]; groups: Group[]; aux_masters: AuxMaster[]; buses: { master: Bus; sub: Bus; aux: Bus }; error: string }
@@ -115,8 +122,8 @@ class FadersClient {
       this.busy = false;
     }
     // drawn again when anything but the meters (and the hand's own fader) changed
-    const shape = JSON.stringify([this.s.channels.map((c) => [c.flow, c.label, c.on, c.solo, c.filt, c.comp, c.m1, c.m2, c.subs, c.aux.map((a) => [a.pre, a.on])]),
-      this.s.groups.map((g) => [g.flow, g.label, g.channels, g.on, g.m1, g.m2, g.aux.map((a) => [a.pre, a.on])]), this.s.aux_masters.map((a) => a.on), this.s.error]);
+    const shape = JSON.stringify([this.s.channels.map((c) => [c.flow, c.label, c.on, c.solo, c.filt, c.comp, c.ins, c.ins_label, c.m1, c.m2, c.subs, c.aux.map((a) => [a.pre, a.on])]),
+      this.s.groups.map((g) => [g.flow, g.label, g.channels, g.ins, g.ins_label, g.on, g.m1, g.m2, g.aux.map((a) => [a.pre, a.on])]), this.s.aux_masters.map((a) => a.on), this.s.error]);
     if (shape !== this.shape) { this.shape = shape; this.emit(); }
   }
 
