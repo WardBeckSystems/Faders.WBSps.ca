@@ -10,7 +10,7 @@ import { racks } from '../../src/audio/engine/racks';
 import { shownFrames } from '../../src/modules/visible-loop';
 import { faders, CHANNELS, SUBS, faderDb, FADER_OFF } from './faders';
 
-import { m470fHtml, auxRot, sensRot, names, levelOf, pgPos, depthOf, panOf, pushOf, pullOf } from './M470F';
+import { m470fHtml, auxRot, sensRot, names, levelOf, pgPos, depthOf, panOf, pushOf, pullOf, tapeStack, setTapeStack, stackSource } from './M470F';
 import { placement, placementLive, onPlacement, type PlaceLink } from '../../src/modules/venue/current';
 import { onState } from '../../src/state/statebase';
 import { installPgDefs } from '../../src/modules/pg-fader';
@@ -82,7 +82,15 @@ export class FadersView {
       if ((e.target as HTMLElement).closest('[data-deep-close]')) { this.openMic(null); return; }
       if (this.mic !== null && micClick(e, this.mic, () => this.render())) return;
       const nm = (e.target as HTMLElement).closest<HTMLElement>('.mf-name[data-mtape]');
-      if (nm) { e.stopPropagation(); editTape(nm, names, () => this.render(), 16); return; }
+      if (nm) {
+        e.stopPropagation();
+        const ch = +(nm.dataset.mfName ?? 0);
+        editTape(nm, names, () => this.render(), 16, ch && tapeStack(ch).length ? () => { setTapeStack(ch, []); } : undefined);
+        return;
+      }
+      // a strip of an old tape: back to that source (its tape comes back on top: stackSource)
+      const back = (e.target as HTMLElement).closest<HTMLElement>('[data-mf-back]');
+      if (back) { e.stopPropagation(); if (faders.online) faders.set({ ch: +back.dataset.mfBack!, flow: back.dataset.mfBackFlow ?? '' }); return; }
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mf-key]');
       const mod = b?.closest<HTMLElement>('[data-mf-mod]');
       if (!b || !mod) return;
@@ -204,6 +212,8 @@ export class FadersView {
       this.stamp = -1;
       return;
     }
+    // a channel on a new source: a new tape over the old (M470F.ts stackSource)
+    if (faders.online) for (let i = 1; i <= CHANNELS; i++) stackSource(faders.ch(i));
     // each FADERS bank ends with its CHANNELS module (Channels.WBSps.ca), in the room its rack of ten leaves
     const mods = Array.from({ length: CHANNELS }, (_, i) => m470fHtml(i + 1, this.routeRack !== this.route.has(i + 1))
       + (((i + 1) % BANK === 0 || i + 1 === CHANNELS) ? channelsHtml(bankOf(i + 1), this.routeRack ? ROUTE_VIEWS : []) : '')).join('');

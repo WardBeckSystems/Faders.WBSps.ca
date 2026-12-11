@@ -242,6 +242,63 @@ export const names = (() => {
   return t;
 })();
 
+/**
+ * The tapes stacked on a channel (user, 2026-12-10: "i changed the router name so the masking tape should go to a new
+ * tape", "another piece of masking tape goes OVER the old one", "with a little bit of the old one there so the user can
+ * go backward to the last source", "then on the right side is the new source", "so a user can stack inputs"): a new
+ * source puts a fresh tape over the old, the old ones showing a strip each on the left; a strip clicked goes back to its
+ * source. UNSTACK in the label maker peels them off. Newest last; kept in this browser (xtm.faders.tapestack).
+ */
+export interface StackedTape { flow: string; label: string; text?: string; col?: string; ink?: string }
+const STACK_KEY = 'xtm.faders.tapestack', FLOW_KEY = 'xtm.faders.tapeflow';
+/** the most tapes kept under one */
+export const STACK_MAX = 4;
+const readJson = <T,>(k: string): Record<string, T> => { try { return JSON.parse(localStorage.getItem(k) || '{}') ?? {}; } catch { return {}; } };
+const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
+export const tapeStack = (n: number): StackedTape[] => readJson<StackedTape[]>(STACK_KEY)[String(n)] ?? [];
+export function setTapeStack(n: number, s: StackedTape[]): void {
+  const all = readJson<StackedTape[]>(STACK_KEY);
+  if (s.length) all[String(n)] = s.slice(-STACK_MAX); else delete all[String(n)];
+  writeJson(STACK_KEY, all);
+}
+/** Channel `c`'s source seen now: a new one stacks a fresh tape over the old (written with the source's name), one
+ *  already in the stack comes back to the top. True: the tapes changed. */
+export function stackSource(c: FaderCh): boolean {
+  const k = String(c.ch), flows = readJson<{ flow: string; label: string }>(FLOW_KEY), was = flows[k];
+  if (was && was.flow === c.flow) return false;
+  flows[k] = { flow: c.flow, label: c.label };
+  writeJson(FLOW_KEY, flows);
+  if (!was) return false; // the first seen: nothing to stack over
+  const stack = tapeStack(c.ch);
+  stack.push({ flow: was.flow, label: was.label, text: names.text[k], col: names.col[k], ink: names.ink[k] });
+  const back = stack.findIndex((t) => t.flow === c.flow && t !== stack[stack.length - 1]);
+  if (back >= 0) {
+    const [t] = stack.splice(back, 1);
+    if (t.text) names.text[k] = t.text; else delete names.text[k];
+    if (t.col) names.col[k] = t.col; else delete names.col[k];
+    if (t.ink) names.ink[k] = t.ink; else delete names.ink[k];
+  } else {
+    // the new tape: the new source's name on it (the upstream thing that feeds it)
+    const say = (c.label || c.flow).toUpperCase().slice(0, 16);
+    if (say) names.text[k] = say; else delete names.text[k];
+    delete names.col[k];
+    delete names.ink[k];
+  }
+  names.save();
+  setTapeStack(c.ch, stack);
+  return true;
+}
+/** the old tapes' strips on the left (oldest furthest), then the top tape */
+function stackedTapes(n: number, name: string): string {
+  const under = tapeStack(n).slice(-STACK_MAX), k = under.length;
+  const strips = under.map((t, i) => {
+    const one = { text: { u: t.text || t.label || '' }, col: { u: t.col ?? '' }, ink: { u: t.ink ?? '' }, save() {} };
+    return `<button type="button" class="mf-back" data-mf-back="${n}" data-mf-back-flow="${esc(t.flow)}" style="left:${i * 12}px" title="${esc(`BACK: ${t.label || t.flow || 'nothing'}`)}">${
+      maskingTape(one, 'u', '', { cls: 'mf-name mf-under', seed: `${n}.${t.flow}` }).replace(/ data-mtape="[^"]*"| role="button"| tabindex="0"| title="[^"]*"/g, '')}</button>`;
+  }).join('');
+  return `<div class="mf-tapes" style="--under:${k}">${strips}${maskingTape(names, String(n), name, { cls: 'mf-name', attrs: ` data-mf-name="${n}"` })}</div>`;
+}
+
 export function m470fHtml(n: number, route: boolean): string {
   const c = faders.ch(n);
   const name = c.stereo ? `ST ${n}` : chName(n);
@@ -260,7 +317,7 @@ export function m470fHtml(n: number, route: boolean): string {
       <button type="button" class="mf-turn mf-eq" data-mf-key="eq" title="EQ: this channel's equalizer (CONSOLE EQ)">EQ</button>
     </div>
     <!-- the tape at the foot (user, 2026-12-09: "masking down") -->
-    ${maskingTape(names, String(n), name, { cls: 'mf-name', attrs: ` data-mf-name="${n}"` })}
+    ${stackedTapes(n, name)}
     <div class="wbs-mod-does">${route ? 'ASSIGNMENT' : 'FADER'}</div><!-- the M470R is an assignment module (user, 2026-12-09) -->
     <!-- the rack and channel ID, at the foot's bottom left (user, 2026-12-09: "it should show the instance of the channel so
          1-12 in the bottom left corner", "they each need a rack and channel ID"): the FADERS rack, channel 1 … 12 -->
