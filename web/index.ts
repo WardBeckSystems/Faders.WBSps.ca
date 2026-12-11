@@ -18,10 +18,13 @@ import { editTape, tapeBusy } from '../../src/modules/masking-tape';
 import { micPanelHtml, paintMicPanel, micClick, loadMics, tickMic, micPress, anyMic } from './mic-panel';
 import { channelsHtml, bankClick, bankOf, viewKeyClick, BANK } from '../../Channels.WBSps.ca/web/channels';
 
-/** the FADER ROUTE rack's CHANNELS module: its banks, then the rack's views (ROUTE lit, EQ) */
+/** the FADER ROUTE rack's CHANNELS module: its banks, then the rack's views (ROUTE lit, EQ, FADER) */
 const ROUTE_VIEWS = [
   { label: 'ROUTE', title: 'ROUTE: this rack, the bank routing (M470R)', on: true, to: 'fadersroute' },
   { label: 'EQ', title: 'EQ: this rack, the bank equalizers', on: false, to: 'consoleeq' },
+  // FADER: this rack to the bank's faders, the console's triangle ROUTE · EQ · FADER (user, 2026-12-10: "this is
+  // missing the FADER in the M470B")
+  { label: 'FADER', title: 'FADER: this rack, the bank faders (M470F)', on: false, to: 'faders' },
 ];
 
 export class FadersView {
