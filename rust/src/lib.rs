@@ -2,7 +2,7 @@
 //! The FADERS rack (the XTM's M470F modules): ten faders, the Penny & Giles fader of the AMS-81 with the M470A's
 //! four AUX sends and the M470C's assigns (MASTER 1 / 2, SUB 1 … 8), onto the console's buses.
 //!
-//!   channels 1 … 16  mono: an MXL flow's first channel (user, 2026-12-09: "so i think we need to make 16 mono channels
+//!   channels 1 … 24  mono: an MXL flow's first channel (user, 2026-12-09: "so i think we need to make 16 mono channels
 //!                    and routers"; was 1-8 mono + ST 9-12): channel n is the placement's position n in the XTM
 //!
 //! Each strip: the fader (−16 = OFF … +15 dB, the AMS-81's range), PAN (constant power, −3 dB at the centre; on a
@@ -14,8 +14,8 @@
 //! Before all that, in this order: SENSITIVITY (the input trim, −20 … +20 dB), the FILTER insert and the COMPRESSOR
 //! insert, each with its own switch (`filt`, `comp`), hard-wired over MXL to the FILTERS and COMPRESSOR racks:
 //!
-//!   FILTER       CH 1 … 16 → M404, M404.2 … M404.16
-//!   COMPRESSOR   CH 1 … 16 → M466, M466.2 … M466.16
+//!   FILTER       CH 1 … 24 → M404, M404.2 … M404.24
+//!   COMPRESSOR   CH 1 … 24 → M466, M466.2 … M466.24
 //!
 //! An insert switched in sends the signal so far as its own flow (wbs-faders-filt-<n>, wbs-faders-comp-<n>; the
 //! channel's width), points the module's source at it (POST /api/racks), and takes the channel on from the module's
@@ -34,11 +34,11 @@
 //!
 //! GET  /api/faders   {channels: [{ch, stereo, flow, label, sens_db, filt, comp, filt_module, comp_module,
 //!                    level_db, pan, on, solo, m1, m2, subs: [8], aux: [{level_db,
-//!                    pre, on}] ×4, dbfs}] ×16, groups,  buses: {master|sub|aux: {flow, dbfs}},
+//!                    pre, on}] ×4, dbfs}] ×24, groups,  buses: {master|sub|aux: {flow, dbfs}},
 //!                    outs: [{flow, label, bus: "sub"|"aux", n}] (the summing outputs made now), error}
-//! POST /api/faders   {ch: 1…16, flow?, sens_db?, filt?, comp?, level_db?, pan?, push?, pull?, on?, solo?, m1?, m2?,
+//! POST /api/faders   {ch: 1…24, flow?, sens_db?, filt?, comp?, level_db?, pan?, push?, pull?, on?, solo?, m1?, m2?,
 //!                    subs?: [bool ×8] | {"n": bool}}
-//!                    {ch: 1…16, aux: 1…4, level_db?, pre?, on?}
+//!                    {ch: 1…24, aux: 1…4, level_db?, pre?, on?}
 //! THE SUB-GROUPS (M473, the SUMMING tab; user, 2026-12-09: "this is a sub group module summing point", "busses can
 //! be however big into a sub group", "it can route to the masters and auxes"): eight summing points. M473 n takes the console's
 //! SUB n directly, inside the rack's own mix (user, 2026-12-09: "the M473 should be getting their inputs from the
@@ -70,7 +70,7 @@ use std::time::{Duration, Instant};
 use wbs_mxl::{engine, MxlFlow};
 use wbs_rackio::{lock, peaks, Reader, MAX_BLOCK, MAX_CHANNELS, RING_S};
 
-pub const STRIPS: usize = 16;
+pub const STRIPS: usize = 24;
 /// every channel mono (the stereo ST 9 … 12 gone, 2026-12-09); kept so a stereo strip could come back
 pub fn stereo(_k: usize) -> bool {
     false
@@ -509,7 +509,7 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
         save();
         return Ok(status());
     }
-    let k = d.get("ch").and_then(Value::as_u64).filter(|n| (1..=STRIPS as u64).contains(n)).ok_or("ch must be 1 … 16")? as usize - 1;
+    let k = d.get("ch").and_then(Value::as_u64).filter(|n| (1..=STRIPS as u64).contains(n)).ok_or("ch must be 1 … 24")? as usize - 1;
     let flow = match d.get("flow") {
         None => None,
         Some(v) => {

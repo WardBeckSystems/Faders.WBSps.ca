@@ -28,7 +28,8 @@ export interface Group { group: number; flow: string; label: string; channels: n
 export interface AuxMaster { level_db: number; on: boolean }
 export interface Faders { channels: FaderCh[]; groups: Group[]; aux_masters: AuxMaster[]; buses: { master: Bus; sub: Bus; aux: Bus }; error: string }
 
-export const CHANNELS = 16;
+// 24 channels, three racks of eight (user, 2026-12-10: "I would like there to be 24 faders. 3 racks of 8")
+export const CHANNELS = 24;
 export const GROUPS = 8;
 /** SUB 1-8 (user, 2026-12-06: "make 8 subs please") */
 export const SUBS = 8;

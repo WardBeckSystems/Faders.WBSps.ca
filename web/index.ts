@@ -1,6 +1,6 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * The FADERS rack in MIX: twelve M470F fader modules (M470F.ts), 1-8 mono, 9-12 stereo, each with two pages, FADER and
+ * The CONSOLE: 24 M470F fader modules (M470F.ts) in three racks of eight, each with two pages, FADER and
  * ROUTE. faders.ts is the TAP client (Faders.WBSps.ca/rust → /api/faders). Without the TAP: dim.
  */
 
