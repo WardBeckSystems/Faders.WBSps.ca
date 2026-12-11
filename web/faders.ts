@@ -38,7 +38,9 @@ export const SENS_MIN = -20, SENS_MAX = 20;
 /** The inserts, hard-wired over MXL (user, 2026-12-06: "through a compressor 1-9 accordingly", "the M4 Filters"):
  *  CH n → M404.n then M466.n (M404 / M466 for CH 1) */
 const nth = (m: string, k: number) => (k === 1 ? m : `${m}.${k}`);
-export const filtId = (ch: number) => nth('M404', ch);
+/** CH n's EQ, between the router and the fader (user, 2026-12-10): M462B.11 … .18 for CH 1-8, M462A.11 … .18 for 9-16,
+ *  M462.11 … .18 for 17-24 (the TAP's insert_module; console-inserts.ts draws them) */
+export const filtId = (ch: number) => `${['M462B', 'M462A', 'M462'][Math.floor((ch - 1) / 8)]}.${11 + ((ch - 1) % 8)}`;
 export const compId = (ch: number) => nth('M466', ch);
 export const FADER_OFF = -80, FADER_MAX = 0, AUX_OFF = -60, AUX_MAX = 10;
 /**
