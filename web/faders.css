@@ -174,3 +174,12 @@ html:has(#fadersStage:not([style*="display: none"])):has(#fadersRouteStage:not([
    from the cap's right edge, read left to right */
 .mf-pg > .pgf-scale-r { left: calc(var(--slot-x) + var(--cap-w) / 2 + 4px); right: auto; width: calc(var(--slot-x) - var(--cap-w) / 2 - 4px); }
 .mf-pg > .pgf-scale-r > b { right: auto; left: 0; }
+
+/* wink keys with their names (M470F.ts winkKey; user, 2026-12-10: "all these switches need to be winky"): as wide as a
+   lamp key, the name on the shutter, bright when it opens */
+.mf-wink.mf-wink-key { width: 28px; height: 18px; }
+.mf-aux .mf-wink.mf-wink-key { grid-column: 1; width: 26px; height: 16px; }
+.mf-wink.mf-wink-amber { --mf-lamp: radial-gradient(ellipse at 50% 40%, #ffe9c2, #f59e0b 45%, #b45309 75%, #6b3105); --mf-glow: rgba(245, 158, 11, 0.55); }
+.mf-wink-key .mf-lens > b { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center;
+  font: 800 0.46rem/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing: 0.04em; color: #d6cfc4; opacity: 0.55; pointer-events: none; }
+.mf-wink-key.lit .mf-lens > b { color: #16130f; opacity: 1; }

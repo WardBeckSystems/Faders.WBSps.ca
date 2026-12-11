@@ -122,6 +122,13 @@ function faderPage(c: FaderCh): string {
   </div>`;
 }
 
+/** A wink key with its name on the lens, in place of a lamp key (user, 2026-12-10: "all these switches need to be
+ *  winky"): INS, MIC, each AUX's ON and PRE / PST. The name is silkscreened on the shutter, bright when it opens. */
+export const winkKey = (attrs: string, lit: boolean, colour: 'red' | 'green' | 'amber', label: string, title: string) =>
+  wink(attrs, lit, title, colour === 'red' ? true : colour === 'green' ? 'green' : false)
+    .replace('class="mf-wink', `class="mf-wink mf-wink-key${colour === 'amber' ? ' mf-wink-amber' : ''}`)
+    .replace('<span class="mf-lens"></span>', `<span class="mf-lens"><b>${label}</b></span>`);
+
 /** A wink key (the XTM-4's INPUT SELECTOR keys): shuttered dark, open green with its name when on */
 /* As the M470A's (user, 2026-12-06: "look again at the M470A", "rectangle buttons", "M1 M2 are silk screen outside",
    "S1 2 3 4 5 are yellow tall and they wink left to right"): tall keys, their names silkscreened beside them, odd on
@@ -140,8 +147,8 @@ function routePage(c: FaderCh): string {
   // the highest pair on top, as the M470A's 3 · 4 over 1 · 2
   const subs = Array.from({ length: SUBS / 2 }, (_, p) => SUBS / 2 - 1 - p).map((p) => winkRow(String(2 * p + 1), sw(2 * p), sw(2 * p + 1), String(2 * p + 2))).join('');
   const aux = c.aux.map((a, i) => `<div class="mf-aux">
-      ${key(`data-mf-key="aon${i + 1}"`, a.on !== false, 'green', 'ON', `AUX ${i + 1} ON`)}
-      ${key(`data-mf-key="pre${i + 1}"`, a.pre, 'amber', a.pre ? 'PRE' : 'PST', `AUX ${i + 1}: PRE (lit) before the fader, PST after it`)}
+      ${winkKey(`data-mf-key="aon${i + 1}"`, a.on !== false, 'green', 'ON', `AUX ${i + 1} ON`)}
+      ${winkKey(`data-mf-key="pre${i + 1}"`, a.pre, 'amber', a.pre ? 'PRE' : 'PST', `AUX ${i + 1}: PRE (lit) before the fader, PST after it`)}
       <div class="wr-pan mf-auxknob" style="--rot:${auxRot(a.level_db)}deg">${ELMA_KNOB}
         <input type="range" class="wr-mix-pan" data-mf="aux${i + 1}" min="${AUX_OFF}" max="${AUX_MAX}" step="0.5" value="${a.level_db}" aria-label="${esc(`AUX ${i + 1} send`)}" title="${esc(`AUX ${i + 1} ${dB(a.level_db, AUX_OFF)}`)}"${faders.online ? '' : ' disabled'}></div>
       <span class="mf-lbl">AUX ${i + 1}</span>
@@ -166,7 +173,7 @@ function routePage(c: FaderCh): string {
          microphone selector from the data list"): opens this channel's microphone (mic-panel.ts), as holding the model number does -->
     ${insKey(c, `INS CH ${c.ch}`)}
     <div class="mf-sens mf-xdcr">
-      ${key('data-mf-key="mic"', false, 'amber', 'MIC', 'TRANSDUCER: pick this channel\'s microphone (maker, model, type, pattern) from the microphone list').replace(' disabled', '')}
+      ${winkKey('data-mf-key="mic"', false, 'amber', 'MIC', 'TRANSDUCER: pick this channel\'s microphone (maker, model, type, pattern) from the microphone list').replace(' disabled', '')}
       <span class="mf-lbl">TRANSDUCER</span>
     </div>
     </div>
@@ -181,7 +188,7 @@ export function insKey(c: { ins?: boolean; ins_send?: string; ins_ret?: string; 
   const back = c.ins_label ? `back: ${c.ins_label}` : `nothing routed to ${dest || 'its INS destination'}: dry`;
   const title = `INSERT (after EQ and COMPRESSOR, before the fader): sends ${c.ins_send ?? ''} · returns from the INPUTS router's ${dest}${c.ins ? ` · ${back}` : ''}`;
   return `<div class="mf-sens mf-xdcr mf-ins">
-      ${key('data-mf-key="ins"', !!c.ins, 'red', 'INS', title)}
+      ${winkKey('data-mf-key="ins"', !!c.ins, 'red', 'INS', title)}
       <span class="mf-lbl">INSERT</span>
     </div>`;
 }
