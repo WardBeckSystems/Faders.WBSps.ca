@@ -11,16 +11,20 @@
 //! send level −60 = OFF … +10 dB, its ON key (after the M520's; off = silent); PRE before the fader, still × CH
 //! ON; else after it).
 //!
-//! Before all that, in this order: SENSITIVITY (the input trim, −20 … +20 dB), the FILTER insert and the COMPRESSOR
+//! Before all that, in this order: SENSITIVITY (the input trim, −20 … +20 dB), the EQ insert and the COMPRESSOR
 //! insert, each with its own switch (`filt`, `comp`), hard-wired over MXL to the FILTERS and COMPRESSOR racks:
 //!
-//!   FILTER       CH 1 … 24 → M404, M404.2 … M404.24
+//!   EQ           CH 1 … 8 → M462B.11 … M462B.18, CH 9 … 16 → M462A.11 … M462A.18, CH 17 … 24 → M462.11 … M462.18
+//!                (a bank of eight per rack, copy 11 + the strip's place in its bank)
 //!   COMPRESSOR   CH 1 … 24 → M466, M466.2 … M466.24
 //!
 //! An insert switched in sends the signal so far as its own flow (wbs-faders-filt-<n>, wbs-faders-comp-<n>; the
 //! channel's width), points the module's source at it (POST /api/racks), and takes the channel on from the module's
 //! output (wbs-rack-<id>). Switched out: the module's source is cleared only if it is still ours. A module whose
 //! output is not running passes the dry signal, so a channel never goes silent.
+//! The EQ is in from the start (a new strip, an older file without `filt`) and wired at start-up, so it is in the path
+//! between the router and the fader (user, 2026-12-10); the module's own IN key is its bypass. The COMPRESSOR starts out
+//! (M466 … M466.4 are the COMPRESSOR rack's too).
 //!
 //! SOLO (the M470A's): solo in place. While any strip is soloed, MASTER and SUB carry only the soloed strips; the
 //! AUX sends are untouched (pre and post as ever).
@@ -47,9 +51,14 @@
 //! M1 / M2 onto the masters (folded to stereo: mono to both, 4.0 and 5.1 by the ITU fold, more by odd / even), and
 //! AUX 1 … 4 (its mono sum, PRE / POST, ON) as a strip's.
 //!
-//! GET  /api/faders   … groups: [{group, flow, label, channels, level_db, on, m1, m2, aux: [{level_db, pre, on}] ×4,
-//!                    dbfs: [channels]}] ×8
-//! POST /api/faders   {group: 1…8, flow?, level_db?, on?, m1?, m2?}
+//! Each sub-group has the strips' two inserts, EQ then COMPRESSOR (`filt`, `comp`), on its folded stereo, before its
+//! LEVEL / ON go onto the masters and auxes: SUB-GROUP 1 … 8 → EQ M462B.31 … M462B.38, COMPRESSOR M466.31 … M466.38,
+//! sent as 2-channel flows wbs-faders-gfilt-<n>, wbs-faders-gcomp-<n> ("M473 SUB-GROUP n EQ SEND"), wired and dry
+//! as a strip's. Both in from the start (their modules are the groups' own) and wired at start-up.
+//!
+//! GET  /api/faders   … groups: [{group, flow, label, channels, filt, comp, filt_module, comp_module, level_db, on,
+//!                    m1, m2, aux: [{level_db, pre, on}] ×4, dbfs: [channels]}] ×8
+//! POST /api/faders   {group: 1…8, flow?, filt?, comp?, level_db?, on?, m1?, m2?}
 //!                    {group: 1…8, aux: 1…4, level_db?, pre?, on?}
 //! THE AUX MASTERS (M479; user, 2026-12-09: "aux 1234 need an M479 aux summing module"): AUX 1 … 4 each a LEVEL
 //! (−60 off … +10 dB) and ON, after the sum, before the transmitters (wbs-faders-aux, wbs-faders-a<n>).
@@ -81,16 +90,31 @@ pub const AUX_RANGE: [f64; 2] = [-60.0, 10.0];
 pub const SENS_RANGE: [f64; 2] = [-20.0, 20.0];
 /// the two inserts, in the order the signal meets them
 pub const INSERTS: [&str; 2] = ["filt", "comp"];
-const INSERT_NAME: [&str; 2] = ["FILTER", "COMPRESSOR"];
+const INSERT_NAME: [&str; 2] = ["EQ", "COMPRESSOR"];
 
 /// SENSITIVITY, the input trim
 pub fn sens_gain(db: f64) -> f64 {
     10f64.powf(db.clamp(SENS_RANGE[0], SENS_RANGE[1]) / 20.0)
 }
-/// The rack module strip `k` (0-based) is wired to for insert `which` (0 FILTER, 1 COMPRESSOR).
+/// The rack module strip `k` (0-based) is wired to for insert `which` (0 EQ, 1 COMPRESSOR). The EQ by bank of
+/// eight (user, 2026-12-10): CH 1-8 the M462Bs, 9-16 the M462As, 17-24 the M462s, copies .11 … .18.
 pub fn insert_module(k: usize, which: usize) -> String {
-    let mono = if which == 0 { "M404" } else { "M466" };
-    if k == 0 { mono.to_string() } else { format!("{mono}.{}", k + 1) }
+    if which == 0 {
+        let model = ["M462B", "M462A", "M462"][(k / 8).min(2)];
+        format!("{model}.{}", 11 + k % 8)
+    } else if k == 0 {
+        "M466".to_string()
+    } else {
+        format!("M466.{}", k + 1)
+    }
+}
+/// The rack module sub-group `g` (0-based) is wired to for insert `which`: M462B.31 … .38, M466.31 … .38.
+pub fn group_insert_module(g: usize, which: usize) -> String {
+    format!("{}.{}", if which == 0 { "M462B" } else { "M466" }, 31 + g)
+}
+/// The flow sub-group `g` sends to its insert `which` (2 ch).
+pub fn group_send_flow(g: usize, which: usize) -> String {
+    format!("wbs-faders-g{}-{}", INSERTS[which], g + 1)
 }
 /// A rack module's output flow (as apps/racks names it).
 pub fn rack_out(id: &str) -> String {
@@ -200,7 +224,10 @@ impl Strip {
             flow: String::new(),
             label: String::new(),
             sens_db: 0.0,
-            ins: [false; 2],
+            // the EQ in from the start, between the router and the fader (user, 2026-12-10: "the EQs are inserted
+            // between the router and the fader"; the module's own IN key is the bypass); the COMPRESSOR out (M466 …
+            // M466.4 are the COMPRESSOR rack's too)
+            ins: [true, false],
             level_db: 0.0,
             pan: 0.0,
             push: 0.0,
@@ -254,6 +281,8 @@ pub struct Group {
     pub label: String,
     /// the channels of the flow as opened (0: not open)
     pub channels: usize,
+    /// EQ, COMPRESSOR switched in (on the folded stereo); both in from the start (their modules are the groups' own)
+    pub ins: [bool; 2],
     pub level_db: f64,
     pub on: bool,
     pub m1: bool,
@@ -265,7 +294,7 @@ pub struct Group {
 
 impl Group {
     pub fn new() -> Group {
-        Group { flow: String::new(), label: String::new(), channels: 0, level_db: 0.0, on: true, m1: true, m2: true,
+        Group { flow: String::new(), label: String::new(), channels: 0, ins: [true; 2], level_db: 0.0, on: true, m1: true, m2: true,
             aux: [Aux { level_db: AUX_RANGE[0], pre: false, on: true }; 4], peak: Vec::new(), g: [0.0; NC] }
     }
     pub fn post(&self) -> f64 {
@@ -366,14 +395,14 @@ struct Rack {
     outs: [Option<Arc<MxlFlow>>; 3],
     /// the summing outputs made on demand (SUB 1 … 8, AUX 1 … 4)
     dyn_outs: [Option<Arc<MxlFlow>>; DYN],
-    /// each strip's insert sends (FILTER, COMPRESSOR)
+    /// each strip's insert sends (EQ, COMPRESSOR), then each sub-group's (at STRIPS + g)
     sends: Vec<[Option<Arc<MxlFlow>>; 2]>,
     error: String,
 }
 
 fn rack() -> &'static Mutex<Rack> {
     static S: OnceLock<Mutex<Rack>> = OnceLock::new();
-    S.get_or_init(|| Mutex::new(Rack { aux_masters: [AUX_MASTER0; 4], aux_g: [1.0; 4], strips: (0..STRIPS).map(|_| Strip::new()).collect(), groups: (0..GROUPS).map(|_| Group::new()).collect(), bus_peak: Default::default(), outs: Default::default(), dyn_outs: Default::default(), sends: (0..STRIPS).map(|_| Default::default()).collect(), error: String::new() }))
+    S.get_or_init(|| Mutex::new(Rack { aux_masters: [AUX_MASTER0; 4], aux_g: [1.0; 4], strips: (0..STRIPS).map(|_| Strip::new()).collect(), groups: (0..GROUPS).map(|_| Group::new()).collect(), bus_peak: Default::default(), outs: Default::default(), dyn_outs: Default::default(), sends: (0..STRIPS + GROUPS).map(|_| Default::default()).collect(), error: String::new() }))
 }
 
 static REV: AtomicU64 = AtomicU64::new(0);
@@ -417,7 +446,7 @@ pub fn status() -> Value {
         .map(|(k, g)| {
             let mut d = db(&g.peak);
             d.resize(if g.flow.is_empty() { 1 } else { g.channels.max(1) }, -120.0);
-            json!({"group": k + 1, "sub": k + 1, "flow": g.flow, "label": if g.flow.is_empty() { format!("SUB {}", k + 1) } else { g.label.clone() }, "channels": if g.flow.is_empty() { 1 } else { g.channels }, "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
+            json!({"group": k + 1, "sub": k + 1, "flow": g.flow, "label": if g.flow.is_empty() { format!("SUB {}", k + 1) } else { g.label.clone() }, "channels": if g.flow.is_empty() { 1 } else { g.channels }, "filt": g.ins[0], "comp": g.ins[1], "filt_module": group_insert_module(k, 0), "comp_module": group_insert_module(k, 1), "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
                 "aux": g.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>(), "dbfs": d})
         })
         .collect();
@@ -433,8 +462,12 @@ fn num(d: &Map<String, Value>, k: &str, r: [f64; 2]) -> Result<Option<f64>, Stri
 }
 
 /// The rack's own outputs: no sub-group or strip may take them (a loop; SUB n reaches M473 n directly, never over a flow).
+/// The insert sends too (wbs-faders-filt-<n>, -comp-<n>, -gfilt-<n>, -gcomp-<n>).
 fn own_out(v: &str) -> bool {
-    OUTS.iter().any(|o| o.0 == v) || (0..DYN).any(|j| dyn_out(j).0 == v)
+    OUTS.iter().any(|o| o.0 == v)
+        || (0..DYN).any(|j| dyn_out(j).0 == v)
+        || (0..STRIPS).any(|k| (0..2).any(|w| send_flow(k, w) == v))
+        || (0..GROUPS).any(|g| (0..2).any(|w| group_send_flow(g, w) == v))
 }
 
 fn post_group(d: &Map<String, Value>) -> Result<Value, String> {
@@ -449,6 +482,7 @@ fn post_group(d: &Map<String, Value>) -> Result<Value, String> {
             Some(v)
         }
     };
+    let mut switched = Vec::new();
     {
         let mut r = lock(rack());
         let g = &mut r.groups[k];
@@ -474,6 +508,15 @@ fn post_group(d: &Map<String, Value>) -> Result<Value, String> {
                     *b = wbs_pyshim::truthy(v);
                 }
             }
+            for (w, key) in INSERTS.iter().enumerate() {
+                if let Some(v) = d.get(*key) {
+                    let on = wbs_pyshim::truthy(v);
+                    if g.ins[w] != on {
+                        g.ins[w] = on;
+                        switched.push((w, on));
+                    }
+                }
+            }
             if let Some(f) = flow {
                 if g.flow != f {
                     g.flow = f;
@@ -484,6 +527,12 @@ fn post_group(d: &Map<String, Value>) -> Result<Value, String> {
                 }
             }
         }
+    }
+    if !switched.is_empty() {
+        REV.fetch_add(1, Ordering::AcqRel);
+    }
+    for (w, on) in switched {
+        link(Slot::Group(k), w, on);
     }
     save();
     Ok(status())
@@ -514,7 +563,7 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
         None => None,
         Some(v) => {
             let v = v.as_str().ok_or("flow must be a flow id or \"\"")?.trim().to_string();
-            if OUTS.iter().any(|o| o.0 == v) || (0..DYN).any(|j| dyn_out(j).0 == v) {
+            if own_out(&v) {
                 return Err(format!("channel {} cannot take the rack's own output {v}", k + 1));
             }
             Some(v)
@@ -607,7 +656,7 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
         }
         drop(r);
         for (w, on) in switched {
-            link(k, w, on);
+            link(Slot::Strip(k), w, on);
         }
     }
     save();
@@ -631,39 +680,88 @@ fn rack_source(id: &str) -> Option<String> {
     v.pointer(&format!("/racks/{}/source", id.replace('~', "~0").replace('/', "~1"))).and_then(Value::as_str).map(str::to_string)
 }
 
-fn ensure_send(r: &mut Rack, k: usize, w: usize) -> Arc<MxlFlow> {
-    if let Some(f) = &r.sends[k][w] {
+/// What an insert belongs to: strip k, or sub-group g (both 0-based).
+#[derive(Clone, Copy)]
+enum Slot {
+    Strip(usize),
+    Group(usize),
+}
+
+impl Slot {
+    fn module(self, w: usize) -> String {
+        match self {
+            Slot::Strip(k) => insert_module(k, w),
+            Slot::Group(g) => group_insert_module(g, w),
+        }
+    }
+    fn send(self, w: usize) -> String {
+        match self {
+            Slot::Strip(k) => send_flow(k, w),
+            Slot::Group(g) => group_send_flow(g, w),
+        }
+    }
+    /// its place in Rack::sends (and the worker's rets / 2)
+    fn index(self) -> usize {
+        match self {
+            Slot::Strip(k) => k,
+            Slot::Group(g) => STRIPS + g,
+        }
+    }
+    fn of(i: usize) -> Slot {
+        if i < STRIPS { Slot::Strip(i) } else { Slot::Group(i - STRIPS) }
+    }
+    fn name(self) -> String {
+        match self {
+            Slot::Strip(k) => format!("CH {}", k + 1),
+            Slot::Group(g) => format!("SUB-GROUP {}", g + 1),
+        }
+    }
+    /// the send's width: the strip's, a sub-group's folded stereo
+    fn channels(self) -> usize {
+        match self {
+            Slot::Strip(k) => if stereo(k) { 2 } else { 1 },
+            Slot::Group(_) => 2,
+        }
+    }
+    fn label(self, w: usize) -> String {
+        match self {
+            Slot::Strip(k) => format!("M470F {} {} {} SEND", if stereo(k) { "ST" } else { "CH" }, k + 1, INSERT_NAME[w]),
+            Slot::Group(g) => format!("M473 SUB-GROUP {} {} SEND", g + 1, INSERT_NAME[w]),
+        }
+    }
+}
+
+fn ensure_send(r: &mut Rack, at: Slot, w: usize) -> Arc<MxlFlow> {
+    if let Some(f) = &r.sends[at.index()][w] {
         return f.clone();
     }
-    let id = send_flow(k, w);
-    let ch = if stereo(k) { 2 } else { 1 };
-    let label = format!("M470F {} {} {} SEND", if stereo(k) { "ST" } else { "CH" }, k + 1, INSERT_NAME[w]);
+    let (id, ch, label) = (at.send(w), at.channels(), at.label(w));
     let e = engine();
     let f = Arc::new(MxlFlow::new(&e.shm_base_dir(), &e.domain_id(), &id, &label, RATE, ch, RATE as usize * RING_S, 256, "rack"));
     wbs_mxl::register_flow(f.clone());
-    wbs_log::info("faders", &format!("writing {id} ({ch} ch) to {}", insert_module(k, w)));
-    r.sends[k][w] = Some(f.clone());
+    wbs_log::info("faders", &format!("writing {id} ({ch} ch) to {}", at.module(w)));
+    r.sends[at.index()][w] = Some(f.clone());
     f
 }
 
-/// Insert `w` of strip `k` switched in (its send made, the module pointed at it) or out (the module let go of, if
-/// it is still ours, and the send closed).
-fn link(k: usize, w: usize, on: bool) {
-    let id = insert_module(k, w);
-    let send = send_flow(k, w);
+/// Insert `w` of a strip or sub-group switched in (its send made, the module pointed at it) or out (the module let
+/// go of, if it is still ours, and the send closed).
+fn link(at: Slot, w: usize, on: bool) {
+    let id = at.module(w);
+    let send = at.send(w);
     if on {
-        ensure_send(&mut lock(rack()), k, w);
+        ensure_send(&mut lock(rack()), at, w);
         rack_post(json!({"id": id, "source": send}));
-        wbs_log::info("faders", &format!("CH {} {} in: {id}", k + 1, INSERT_NAME[w]));
+        wbs_log::info("faders", &format!("{} {} in: {id}", at.name(), INSERT_NAME[w]));
     } else {
         if rack_source(&id).as_deref() == Some(send.as_str()) {
             rack_post(json!({"id": id, "source": ""}));
         }
-        if let Some(f) = lock(rack()).sends[k][w].take() {
+        if let Some(f) = lock(rack()).sends[at.index()][w].take() {
             wbs_mxl::unregister_flow(&f.flow_id);
             f.close();
         }
-        wbs_log::info("faders", &format!("CH {} {} out", k + 1, INSERT_NAME[w]));
+        wbs_log::info("faders", &format!("{} {} out", at.name(), INSERT_NAME[w]));
     }
 }
 
@@ -776,8 +874,8 @@ fn ensure_outs() -> [Arc<MxlFlow>; 3] {
 fn worker() {
     let mut rev = u64::MAX;
     let mut ins: Vec<In> = Vec::new();
-    // the inserts' returns: strip k, insert w at k * 2 + w ("" while switched out)
-    let mut rets: Vec<In> = (0..STRIPS * 2).map(|_| In::new("")).collect();
+    // the inserts' returns: strip k, insert w at k * 2 + w, sub-group g at (STRIPS + g) * 2 + w ("" while switched out)
+    let mut rets: Vec<In> = (0..(STRIPS + GROUPS) * 2).map(|_| In::new("")).collect();
     let mut tries = Instant::now() - Duration::from_secs(10);
     let mut quiet = Instant::now();
     let step = 1.0 - (-1.0 / (RAMP_S * RATE as f64)).exp();
@@ -820,7 +918,16 @@ fn worker() {
             }
             let ret_want: Vec<String> = {
                 let r = lock(rack());
-                (0..STRIPS * 2).map(|i| if r.strips[i / 2].ins[i % 2] { rack_out(&insert_module(i / 2, i % 2)) } else { String::new() }).collect()
+                (0..(STRIPS + GROUPS) * 2)
+                    .map(|i| {
+                        let at = Slot::of(i / 2);
+                        let on = match at {
+                            Slot::Strip(k) => r.strips[k].ins[i % 2],
+                            Slot::Group(g) => r.groups[g].ins[i % 2],
+                        };
+                        if on { rack_out(&at.module(i % 2)) } else { String::new() }
+                    })
+                    .collect()
             };
             for (i, w) in rets.iter_mut().zip(&ret_want) {
                 if i.src != *w {
@@ -851,7 +958,10 @@ fn worker() {
                         x.cursor = rd.head().unwrap_or(0);
                         x.r = Some(rd);
                     }
-                    None => why.push(format!("CH {} {}: {} not running (dry)", i / 2 + 1, INSERT_NAME[i % 2], insert_module(i / 2, i % 2))),
+                    None => {
+                        let at = Slot::of(i / 2);
+                        why.push(format!("{} {}: {} not running (dry)", at.name(), INSERT_NAME[i % 2], at.module(i % 2)))
+                    }
                 }
             }
             for (k, i) in ins.iter_mut().enumerate() {
@@ -952,7 +1062,7 @@ fn worker() {
                         src.iter().enumerate().map(|(i, v)| v * (g0 + (g1 - g0) * (i + 1) as f64 / n as f64)).collect()
                     })
                     .collect();
-                // the inserts, FILTER then COMPRESSOR: out on the send, back from the module (dry if it is not running)
+                // the inserts, EQ then COMPRESSOR: out on the send, back from the module (dry if it is not running)
                 for wh in 0..2 {
                     if !s.ins[wh] {
                         continue;
@@ -1008,7 +1118,29 @@ fn worker() {
                     }
                     (l, rr)
                 };
-                apply(&l, &rr, &c, &mut buses);
+                // its inserts, EQ then COMPRESSOR, on the folded stereo before its level: out on the send, back from
+                // the module (dry if it is not running)
+                let mut st = vec![l, rr];
+                for wh in 0..2 {
+                    if !g.ins[wh] {
+                        continue;
+                    }
+                    let Some(f) = &sends[STRIPS + gi][wh] else { continue };
+                    wbs_mxl::write_planar(f, &st);
+                    let x = &mut rets[(STRIPS + gi) * 2 + wh];
+                    if x.alive() {
+                        let a = x.avail().min(n);
+                        let mut b = x.take(a);
+                        if b.is_empty() {
+                            continue;
+                        }
+                        for c in &mut b {
+                            c.resize(n, 0.0);
+                        }
+                        st = (0..2).map(|c| b.get(c).unwrap_or(&b[0]).clone()).collect();
+                    }
+                }
+                apply(&st[0], &st[1], &c, &mut buses);
             }
             // the INTERCOM's talk into each AUX (before its master)
             for (a, t) in talk.iter_mut().enumerate() {
@@ -1064,7 +1196,7 @@ fn save() {
         json!({"channels": r.strips.iter().map(|s| json!({"flow": s.flow, "sens_db": s.sens_db, "filt": s.ins[0], "comp": s.ins[1], "level_db": s.level_db, "pan": s.pan, "push": s.push, "pull": s.pull, "on": s.on, "solo": s.solo, "m1": s.m1, "m2": s.m2,
             "subs": s.subs, "aux": s.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>()})).collect::<Vec<_>>(),
             "aux_masters": r.aux_masters.iter().map(|a| json!({"level_db": a.level_db, "on": a.on})).collect::<Vec<_>>(),
-            "groups": r.groups.iter().map(|g| json!({"flow": g.flow, "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
+            "groups": r.groups.iter().map(|g| json!({"flow": g.flow, "filt": g.ins[0], "comp": g.ins[1], "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
                 "aux": g.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>()})).collect::<Vec<_>>()})
     };
     let f = file();
@@ -1089,7 +1221,7 @@ fn restore() {
     }
 }
 
-/// The saved sub-groups (none in an older file).
+/// The saved sub-groups (none in an older file; one from before the inserts: both in, as a new group's).
 fn load_groups(v: &Value, groups: &mut [Group]) {
     let Some(gs) = v.get("groups").and_then(Value::as_array) else { return };
     let f = |v: &Value, k: &str, d: f64| v.get(k).and_then(Value::as_f64).unwrap_or(d);
@@ -1097,6 +1229,7 @@ fn load_groups(v: &Value, groups: &mut [Group]) {
     for (k, x) in gs.iter().take(groups.len()).enumerate() {
         let g = &mut groups[k];
         g.flow = x.get("flow").and_then(Value::as_str).filter(|v| !own_out(v)).unwrap_or_default().to_string();
+        g.ins = [b(x, "filt", true), b(x, "comp", true)];
         g.level_db = f(x, "level_db", 0.0).clamp(FADER_RANGE[0], FADER_RANGE[1]);
         g.on = b(x, "on", true);
         g.m1 = b(x, "m1", true);
@@ -1109,7 +1242,7 @@ fn load_groups(v: &Value, groups: &mut [Group]) {
     }
 }
 
-/// A saved rack into the strips (older files: six subs, auxes without ON).
+/// A saved rack into the strips (older files: six subs, auxes without ON, the EQ in as a new strip's).
 fn load_into(v: &Value, strips: &mut [Strip]) {
     let Some(chs) = v.get("channels").and_then(Value::as_array) else { return };
     let f = |v: &Value, k: &str, d: f64| v.get(k).and_then(Value::as_f64).unwrap_or(d);
@@ -1118,7 +1251,7 @@ fn load_into(v: &Value, strips: &mut [Strip]) {
         let s = &mut strips[k];
         s.flow = x.get("flow").and_then(Value::as_str).unwrap_or_default().to_string();
         s.sens_db = f(x, "sens_db", 0.0).clamp(SENS_RANGE[0], SENS_RANGE[1]);
-        s.ins = [b(x, "filt", false), b(x, "comp", false)];
+        s.ins = [b(x, "filt", true), b(x, "comp", false)];
         s.level_db = f(x, "level_db", 0.0).clamp(FADER_RANGE[0], FADER_RANGE[1]);
         s.pan = f(x, "pan", 0.0).clamp(-1.0, 1.0);
         s.push = f(x, "push", 0.0).clamp(-1.0, 1.0);
@@ -1154,12 +1287,14 @@ pub fn start() {
     // the inserts saved switched in: wired to their modules again once the racks are up
     std::thread::spawn(|| {
         std::thread::sleep(Duration::from_secs(2));
-        let on: Vec<(usize, usize)> = {
+        let on: Vec<(Slot, usize)> = {
             let r = lock(rack());
-            (0..STRIPS).flat_map(|k| (0..2).map(move |w| (k, w))).filter(|&(k, w)| r.strips[k].ins[w]).collect()
+            let strips = (0..STRIPS).flat_map(|k| (0..2).map(move |w| (k, w))).filter(|&(k, w)| r.strips[k].ins[w]).map(|(k, w)| (Slot::Strip(k), w));
+            let groups = (0..GROUPS).flat_map(|g| (0..2).map(move |w| (g, w))).filter(|&(g, w)| r.groups[g].ins[w]).map(|(g, w)| (Slot::Group(g), w));
+            strips.chain(groups).collect()
         };
-        for (k, w) in on {
-            link(k, w, true);
+        for (at, w) in on {
+            link(at, w, true);
         }
     });
 }
@@ -1306,15 +1441,35 @@ mod tests {
         assert_eq!(strips[0].subs, [true, false, false, false, false, true, false, false], "six subs padded with off");
         assert!(strips[0].aux[0].on && strips[0].aux[0].pre && strips[0].aux[0].level_db == -6.0, "an aux without ON is on");
         assert_eq!(strips[1].flow, "", "a strip the file does not have stays new");
-        assert!(strips[0].sens_db == 0.0 && strips[0].ins == [false, false], "an older file: SENS 0, inserts out");
+        assert!(strips[0].sens_db == 0.0 && strips[0].ins == [true, false], "an older file: SENS 0, EQ in, COMPRESSOR out");
+        assert_eq!(strips[1].ins, [true, false], "a new strip: EQ in");
+        let v = serde_json::json!({"channels": [{"flow": "x", "filt": false, "comp": true}]});
+        load_into(&v, &mut strips);
+        assert_eq!(strips[0].ins, [false, true], "a saved switch is kept");
+    }
+
+    #[test]
+    fn older_files_load_group_inserts() {
+        // a file from before the sub-groups had inserts: both come up in, as a new group's
+        let v = serde_json::json!({"groups": [{"flow": "", "level_db": -3.0, "on": true, "m1": true, "m2": false}]});
+        let mut groups = vec![Group::new(), Group::new()];
+        load_groups(&v, &mut groups);
+        assert_eq!(groups[0].ins, [true, true], "older file: EQ and COMPRESSOR in");
+        assert!(groups[0].level_db == -3.0 && !groups[0].m2);
+        assert_eq!(groups[1].ins, [true, true], "a new group: both in");
+        let v = serde_json::json!({"groups": [{"filt": false, "comp": false}, {"filt": true, "comp": false}]});
+        load_groups(&v, &mut groups);
+        assert_eq!((groups[0].ins, groups[1].ins), ([false, false], [true, false]), "saved switches kept");
     }
 
     #[test]
     fn the_inserts() {
-        assert_eq!(insert_module(0, 0), "M404");
-        assert_eq!(insert_module(7, 0), "M404.8");
-        assert_eq!(insert_module(8, 0), "M404.9");
-        assert_eq!(insert_module(15, 0), "M404.16", "CH 16 its own filter");
+        assert_eq!(insert_module(0, 0), "M462B.11", "CH 1");
+        assert_eq!(insert_module(7, 0), "M462B.18", "CH 8");
+        assert_eq!(insert_module(8, 0), "M462A.11", "CH 9");
+        assert_eq!(insert_module(15, 0), "M462A.18", "CH 16");
+        assert_eq!(insert_module(16, 0), "M462.11", "CH 17");
+        assert_eq!(insert_module(23, 0), "M462.18", "CH 24");
         assert_eq!(insert_module(0, 1), "M466");
         assert_eq!(insert_module(3, 1), "M466.4");
         assert_eq!(insert_module(9, 1), "M466.10");
@@ -1323,12 +1478,27 @@ mod tests {
         assert_eq!(send_flow(9, 1), "wbs-faders-comp-10");
         // the order: SENS, FILTER, COMPRESSOR, fader
         assert_eq!(after_inserts(0, "in", [false, false]), "in", "straight");
-        assert_eq!(after_inserts(0, "in", [true, false]), "wbs-rack-m404");
+        assert_eq!(after_inserts(0, "in", [true, false]), "wbs-rack-m462b-11");
         assert_eq!(after_inserts(0, "in", [false, true]), "wbs-rack-m466");
         assert_eq!(after_inserts(0, "in", [true, true]), "wbs-rack-m466", "the compressor last");
-        assert_eq!(insert_feed(0, "in", [true, true], 1), "wbs-rack-m404", "the comp's send carries the filter's output");
+        assert_eq!(insert_feed(0, "in", [true, true], 1), "wbs-rack-m462b-11", "the comp's send carries the EQ's output");
         assert_eq!(insert_feed(0, "in", [false, true], 1), "in");
-        assert_eq!(insert_feed(0, "in", [true, true], 0), "in", "the filter is fed the input");
+        assert_eq!(insert_feed(0, "in", [true, true], 0), "in", "the EQ is fed the input");
+        // the sub-groups' own
+        assert_eq!((group_insert_module(0, 0), group_insert_module(7, 0)), ("M462B.31".to_string(), "M462B.38".to_string()));
+        assert_eq!((group_insert_module(0, 1), group_insert_module(7, 1)), ("M466.31".to_string(), "M466.38".to_string()));
+        assert_eq!((group_send_flow(0, 0), group_send_flow(7, 1)), ("wbs-faders-gfilt-1".to_string(), "wbs-faders-gcomp-8".to_string()));
+        assert_eq!(Slot::Group(2).label(0), "M473 SUB-GROUP 3 EQ SEND");
+        assert_eq!(Slot::Group(0).channels(), 2, "a group's send is its folded stereo");
+        assert!(own_out("wbs-faders-gfilt-1") && own_out("wbs-faders-gcomp-8") && own_out("wbs-faders-filt-24") && !own_out("wbs-faders-gfilt-9"), "the sends are the rack's own");
+        // every id a valid rack id (MODEL or MODEL.n, n 2 … 99)
+        for id in (0..STRIPS).flat_map(|k| [insert_module(k, 0), insert_module(k, 1)]).chain((0..GROUPS).flat_map(|g| [group_insert_module(g, 0), group_insert_module(g, 1)])) {
+            if let Some((_, n)) = id.split_once('.') {
+                assert!((2..=99).contains(&n.parse::<u32>().unwrap()), "{id}");
+            }
+        }
+        let all: std::collections::HashSet<String> = (0..STRIPS).flat_map(|k| [insert_module(k, 0), insert_module(k, 1)]).chain((0..GROUPS).flat_map(|g| [group_insert_module(g, 0), group_insert_module(g, 1)])).collect();
+        assert_eq!(all.len(), (STRIPS + GROUPS) * 2, "no module wired twice");
         assert!((20.0 * sens_gain(6.0).log10() - 6.0).abs() < 1e-9);
         assert!((20.0 * sens_gain(40.0).log10() - 20.0).abs() < 1e-9, "no more than +20");
         assert!((20.0 * sens_gain(-40.0).log10() + 20.0).abs() < 1e-9, "no less than −20");

@@ -42,15 +42,26 @@ pub fn plug() {
 fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
     use wbs_plugin::path::Hop;
     let st = crate::status();
-    // an insert's send: the strip's input (or the FILTER's output, into the COMPRESSOR), after SENSITIVITY
+    // an insert's send: the strip's input (or the EQ's output, into the COMPRESSOR), after SENSITIVITY
     if let Some(rest) = flow.strip_prefix("wbs-faders-") {
         for (w, kind) in crate::INSERTS.iter().enumerate() {
+            // a sub-group's: its folded stereo (or the EQ's output, into the COMPRESSOR), before its level
+            if let Some(n) = rest.strip_prefix(&format!("g{kind}-")).and_then(|n| n.parse::<usize>().ok()).filter(|n| (1..=crate::GROUPS).contains(n)) {
+                let g = &st["groups"][n - 1];
+                let mut h = Hop::new();
+                if w == 1 && g["filt"].as_bool().unwrap_or(false) {
+                    h = h.flow(crate::rack_out(&crate::group_insert_module(n - 1, 0)));
+                } else if let Some(f) = g["flow"].as_str().filter(|f| !f.is_empty()) {
+                    h = h.flow(f);
+                }
+                return Some(h.step(format!("M473 SUB-GROUP {n}: SUB {n} (+ its input) folded to stereo, {} INSERT send to {}", crate::INSERT_NAME[w], crate::group_insert_module(n - 1, w))));
+            }
             if let Some(n) = rest.strip_prefix(&format!("{kind}-")).and_then(|n| n.parse::<usize>().ok()).filter(|n| (1..=crate::STRIPS).contains(n)) {
                 let c = &st["channels"][n - 1];
                 let ins = [c["filt"].as_bool().unwrap_or(false), c["comp"].as_bool().unwrap_or(false)];
                 let feed = crate::insert_feed(n - 1, c["flow"].as_str().unwrap_or(""), ins, w);
                 let sens = c["sens_db"].as_f64().unwrap_or(0.0);
-                let what = if w == 0 { "FILTER" } else { "COMPRESSOR" };
+                let what = crate::INSERT_NAME[w];
                 return Some(Hop::new().flow(feed).step(format!(
                     "M470F {} {n}: SENSITIVITY {sens:+.1} dB, {what} INSERT send to {}",
                     if c["stereo"].as_bool().unwrap_or(false) { "ST" } else { "CH" },
@@ -98,7 +109,7 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
             }
         };
         if let Some(w) = what {
-            // after its inserts: the signal comes back from the COMPRESSOR or FILTER module (their hops say the rest)
+            // after its inserts: the signal comes back from the COMPRESSOR or EQ module (their hops say the rest)
             let k = n as usize - 1;
             let ins = [c["filt"].as_bool().unwrap_or(false), c["comp"].as_bool().unwrap_or(false)];
             h = h.flow(crate::after_inserts(k, f, ins));
@@ -133,7 +144,7 @@ pub fn params() -> Vec<wbs_plugin::params::Param> {
         v.push(Param::boolean(M, format!("{p}/solo"), format!("{l} · SOLO")).read(A, format!("/channels/{i}/solo")).write(A, ch("solo")).on_air());
         v.push(Param::number(M, format!("{p}/pan"), format!("{l} · PAN"), -1.0, 1.0, "", 0.01).read(A, format!("/channels/{i}/pan")).write(A, ch("pan")));
         v.push(Param::number(M, format!("{p}/sens"), format!("{l} · SENSITIVITY"), s[0], s[1], "dB", 0.1).read(A, format!("/channels/{i}/sens_db")).write(A, ch("sens_db")));
-        v.push(Param::boolean(M, format!("{p}/filt"), format!("{l} · FILTER INSERT")).read(A, format!("/channels/{i}/filt")).write(A, ch("filt")));
+        v.push(Param::boolean(M, format!("{p}/filt"), format!("{l} · EQ INSERT")).read(A, format!("/channels/{i}/filt")).write(A, ch("filt")));
         v.push(Param::boolean(M, format!("{p}/comp"), format!("{l} · COMPRESSOR INSERT")).read(A, format!("/channels/{i}/comp")).write(A, ch("comp")));
         v.push(Param::boolean(M, format!("{p}/m1"), format!("{l} · MASTER 1")).read(A, format!("/channels/{i}/m1")).write(A, ch("m1")).on_air());
         v.push(Param::boolean(M, format!("{p}/m2"), format!("{l} · MASTER 2")).read(A, format!("/channels/{i}/m2")).write(A, ch("m2")).on_air());
@@ -156,6 +167,8 @@ pub fn params() -> Vec<wbs_plugin::params::Param> {
         v.push(Param::boolean(M, format!("{p}/on"), format!("{l} · ON")).read(A, format!("/groups/{i}/on")).write(A, g("on")).on_air());
         v.push(Param::boolean(M, format!("{p}/m1"), format!("{l} · MASTER 1")).read(A, format!("/groups/{i}/m1")).write(A, g("m1")).on_air());
         v.push(Param::boolean(M, format!("{p}/m2"), format!("{l} · MASTER 2")).read(A, format!("/groups/{i}/m2")).write(A, g("m2")).on_air());
+        v.push(Param::boolean(M, format!("{p}/filt"), format!("{l} · EQ INSERT")).read(A, format!("/groups/{i}/filt")).write(A, g("filt")));
+        v.push(Param::boolean(M, format!("{p}/comp"), format!("{l} · COMPRESSOR INSERT")).read(A, format!("/groups/{i}/comp")).write(A, g("comp")));
     }
     for k in 1..=4 {
         let (i, p, l) = (k - 1, format!("faders/aux/{k}"), format!("M479 AUX {k}"));

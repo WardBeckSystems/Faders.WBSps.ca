@@ -27,7 +27,7 @@ import { esc, pgPos, auxRot, MF_SCALE, key, wink, winkRow, dB } from './M470F';
 const names = tapeStore('xtm.summing');
 
 /** the rack's own outputs (a loop; SUB n is already wired in directly) are never offered */
-const ownOut = (id: string) => /^wbs-faders-(master|sub|aux|s\d|a\d)$/.test(id) || /^wbs-faders-(filt|comp)-/.test(id);
+const ownOut = (id: string) => /^wbs-faders-(master|sub|aux|s\d|a\d)$/.test(id) || /^wbs-faders-g?(filt|comp)-/.test(id);
 
 function pick(g: Group): string {
   const opts = racks.flows.filter((f) => !ownOut(f.id))
