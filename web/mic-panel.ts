@@ -92,6 +92,7 @@ export function micPanelHtml(n: number): string {
         ${shown('TYPE', 'type')}
         ${pats ? stepHtml('PATTERN', 'pattern', `${name} polar pattern`) : shown('PATTERN', 'pattern')}
       </div>
+      <button type="button" class="wbs-key mic-close" data-module-page="M470" title="The M470's back end, its repo and the consoles it came from">BACK END</button>
       <button type="button" class="wbs-key mic-close" data-deep-close title="Back to the rack (Escape, or hold the model number again)">CLOSE</button>`, 'MICROPHONE LIKE.AUDIO');
 }
 
