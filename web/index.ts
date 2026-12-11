@@ -210,6 +210,7 @@ export class FadersView {
       // the M470R in the rack's first place, its microphone over the rest (as a module's deep settings)
       const n = this.mic;
       loadMics(() => this.render());
+      this.built = '';
       this.el.innerHTML = `<div class="wbs-bay mf-bay ir-deep-on">${m470fHtml(n, true)}${micPanelHtml(n)}</div>`;
       paintMicPanel(this.el, n);
       this.meters.bind(this.el);
@@ -221,7 +222,12 @@ export class FadersView {
     // each FADERS bank ends with its CHANNELS module (Channels.WBSps.ca), in the room its rack of ten leaves
     const mods = Array.from({ length: CHANNELS }, (_, i) => m470fHtml(i + 1, this.routeRack !== this.route.has(i + 1))
       + (((i + 1) % BANK === 0 || i + 1 === CHANNELS) ? channelsHtml(bankOf(i + 1), this.routeRack ? ROUTE_VIEWS : []) : '')).join('');
-    this.el.innerHTML = `<div class="wbs-bay mf-bay">${mods}</div>`;
+    // the same rack as last time (a placement's poll asks every second): nothing rebuilt (#66, a trace 2026-12-11: the
+    // whole rack rebuilt and fitted again each poll, ~0.3 s a time)
+    const html = `<div class="wbs-bay mf-bay">${mods}</div>`;
+    if (html === this.built && this.el.querySelector('.mf-bay')) return;
+    this.built = html;
+    this.el.innerHTML = html;
     this.meters.bind(this.el);
     this.stamp = -1;
     // the key just pressed carries on its wink where it was (faders.css .mf-wink-now)
@@ -232,6 +238,8 @@ export class FadersView {
     } else this.winked = null;
   }
   private winked: { n: number; k: string; at: number } | null = null;
+  /** the rack's HTML as last built */
+  private built = '';
   /** a rebuild asked for while a fader was held */
   private owed = false;
 
