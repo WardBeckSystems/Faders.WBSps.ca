@@ -46,6 +46,8 @@ const KEY = 'xtm.faders.mics';
 interface Chosen { maker: string; model: string; pattern?: string }
 const CHOSEN: Record<string, Chosen> = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } })();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(CHOSEN)); } catch {} };
+/** any channel with a mic chosen (the catalogue loaded at once then, for the scribble strips' sketches) */
+export const anyMic = (): boolean => Object.keys(CHOSEN).length > 0;
 export function micOf(n: number): (Mic & { pattern: string }) | null {
   const c = CHOSEN[n];
   const m = c && (cat ?? []).find((x) => x.maker === c.maker && x.model === c.model);
@@ -70,6 +72,16 @@ function drawing(n: number, m: (Mic & { pattern: string }) | null): string {
   if (!body) return '';
   const pats = [m.pattern, ...m.patterns.filter((p) => p !== m.pattern)].map((p) => svgOf(PATTERNS, p)).filter(Boolean);
   return (renderPatterns as (b: string, p: string[], o?: object) => string)(body, pats as string[], { idPrefix: 'mic470' });
+}
+
+/** The chosen mic sketched on the channel's scribble strip in ballpoint (user, 2026-12-10: "if a transducer has been
+ *  chosen it should draw it on the scribble"): its body and its pattern, small, at the tape's right; nothing if none */
+export function micTape(n: number): string {
+  const m = micOf(n);
+  if (!m || m.body === 'gooseneck') return '';
+  const body = svgOf(BODIES, m.body), pat = svgOf(PATTERNS, m.pattern);
+  if (!body) return '';
+  return `<span class="mf-tape-mic" aria-hidden="true" title="${`${m.maker} ${m.model} · ${patName(m.pattern)}`.replace(/"/g, '&quot;')}">${(renderPatterns as (b: string, p: string[], o?: object) => string)(body, pat ? [pat] : [], { idPrefix: `mtape${n}` })}</span>`;
 }
 
 /** A screen as big as the rings', with nothing to step: what the mic is (TYPE, or its one PATTERN). */

@@ -14,7 +14,7 @@
 
 import { ELMA_KNOB } from '../../WebRouter/src/ams81';
 import { StripMeters, stripBars, stripVu } from './strip-meter';
-import { PG_CAP, installPgDefs } from '../../src/modules/pg-fader';
+import { PG_CAP, installPgDefs, pgCapAttr } from '../../src/modules/pg-fader';
 import { squareVuSvg, moveDial, SQVU_DEFS } from '../../src/modules/square-vu';
 import { racks } from '../../src/audio/engine/racks';
 import { shownFrames } from '../../src/modules/visible-loop';
@@ -68,7 +68,7 @@ export function m473Html(n: number): string {
       <div class="mf-winks">${winkRow('M1', wink('data-mf-key="m1"', g.m1, 'MASTER 1 (left)', true), wink('data-mf-key="m2"', g.m2, 'MASTER 2 (right)', 'green'), 'M2')}</div>
       <div class="mf-fm sg-fm" data-strip-meter="${n}">
         <div class="mf-auxes sg-auxes"><span class="sg-aux-hd">AUX</span>${aux}</div>
-        <div class="pgf mf-pg" style="--pos:${pgPos(g.level_db)}">${MF_SCALE}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
+        <div class="pgf mf-pg"${pgCapAttr(names.col[String(n)])} style="--pos:${pgPos(g.level_db)}">${MF_SCALE}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
           <input type="range" class="pgf-range" data-mf="lvl" min="0" max="1" step="0.001" value="${pgPos(g.level_db).toFixed(3)}" aria-label="${esc(`group ${n} level`)}" title="${esc(`Level ${dB(g.level_db, FADER_OFF)} (bottom = off; double-click: 0 dB, the top)`)}"${faders.online ? '' : ' disabled'}></div>
         ${meterOf(g, esc(width))}
       </div>

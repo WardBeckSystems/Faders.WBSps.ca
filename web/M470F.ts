@@ -18,6 +18,7 @@ import { ELMA_KNOB } from '../../WebRouter/src/ams81';
 import { PG_CAP, pgCapAttr } from '../../src/modules/pg-fader';
 import { racks } from '../../src/audio/engine/racks';
 import { maskingTape, tapeStore } from '../../src/modules/masking-tape';
+import { micTape } from './mic-panel';
 import { rxScrew, rxSlotOpen, rxScrewClick } from '../../src/modules/insert-rack';
 import { placement, placementLive } from '../../src/modules/venue/current';
 import { faders, OWN, FADER_OFF, faderPos, AUX_OFF, AUX_MAX, type FaderCh, type InsKind, SUBS, SENS_MIN, SENS_MAX } from './faders';
@@ -303,7 +304,7 @@ function stackedTapes(n: number, name: string): string {
     return `<button type="button" class="mf-back" data-mf-back="${n}" data-mf-back-flow="${esc(t.flow)}" style="left:${i * 12}px" title="${esc(`BACK: ${t.label || t.flow || 'nothing'}`)}">${
       maskingTape(one, 'u', '', { cls: 'mf-name mf-under', seed: `${n}.${t.flow}` }).replace(/ data-mtape="[^"]*"| role="button"| tabindex="0"| title="[^"]*"/g, '')}</button>`;
   }).join('');
-  return `<div class="mf-tapes" style="--under:${k}">${strips}${maskingTape(names, String(n), name, { cls: 'mf-name', attrs: ` data-mf-name="${n}"` })}</div>`;
+  return `<div class="mf-tapes" style="--under:${k}">${strips}${maskingTape(names, String(n), name, { cls: 'mf-name', attrs: ` data-mf-name="${n}"` })}${micTape(n)}</div>`;
 }
 
 export function m470fHtml(n: number, route: boolean): string {

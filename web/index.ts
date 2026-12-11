@@ -15,7 +15,7 @@ import { placement, placementLive, onPlacement, type PlaceLink } from '../../src
 import { onState } from '../../src/state/statebase';
 import { installPgDefs } from '../../src/modules/pg-fader';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
-import { micPanelHtml, paintMicPanel, micClick, loadMics, tickMic, micPress } from './mic-panel';
+import { micPanelHtml, paintMicPanel, micClick, loadMics, tickMic, micPress, anyMic } from './mic-panel';
 import { channelsHtml, bankClick, bankOf, viewKeyClick, BANK } from '../../Channels.WBSps.ca/web/channels';
 
 /** the FADER ROUTE rack's CHANNELS module: its banks, then the rack's views (ROUTE lit, EQ) */
@@ -200,6 +200,7 @@ export class FadersView {
 
   private render(): void {
     installPgDefs();
+    if (anyMic()) loadMics(() => this.render()); // the scribble strips' mic sketches (once: loadMics keeps it)
     if (this.held || tapeBusy(this.el)) { this.owed = true; return; }
     this.owed = false;
     if (this.mic !== null) {
