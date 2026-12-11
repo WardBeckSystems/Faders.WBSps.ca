@@ -115,7 +115,7 @@ function faderPage(c: FaderCh): string {
     </div>
     </div>
     <div class="mf-fm" data-strip-meter="${c.ch}">
-      <div class="pgf mf-pg" style="--pos:${pgPos(levelOf(c))}">${MF_SCALE}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
+      <div class="pgf mf-pg" style="--pos:${pgPos(levelOf(c))}">${MF_SCALE}${MF_SCALE.replace('class="pgf-scale"', 'class="pgf-scale pgf-scale-r"')}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
         <input type="range" class="pgf-range" data-mf="lvl" min="0" max="1" step="0.001" value="${pgPos(levelOf(c)).toFixed(3)}" aria-label="${esc(`${c.ch} level`)}" title="${esc(`Level ${dB(levelOf(c), FADER_OFF)} (bottom = off; double-click: 0 dB, the top)`)}"${faders.online ? '' : ' disabled'}></div>
       ${meterOf(c, 'mf-bars')}
     </div>

@@ -169,3 +169,8 @@ html:has(#fadersStage:not([style*="display: none"])):has(#fadersRouteStage:not([
 .mf-back { position: absolute; top: 0; bottom: 0; z-index: 1; width: calc(100% - var(--under, 0) * 12px); padding: 0; border: 0; background: none; cursor: pointer; }
 .mf-back > .mf-under { width: 100%; height: 100%; margin: 0; filter: brightness(0.82); }
 .mf-back:hover > .mf-under { filter: brightness(1); }
+
+/* the fader's values on both sides of its slot (user, 2026-12-10: "fader values on both sides"): the right-hand copy
+   from the cap's right edge, read left to right */
+.mf-pg > .pgf-scale-r { left: calc(var(--slot-x) + var(--cap-w) / 2 + 4px); right: auto; width: calc(var(--slot-x) - var(--cap-w) / 2 - 4px); }
+.mf-pg > .pgf-scale-r > b { right: auto; left: 0; }
