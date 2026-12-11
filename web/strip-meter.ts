@@ -53,14 +53,20 @@ export class StripMeters {
 
   /** the VU's one size: 22 / 55.49 of the module's panel wide, 80 / 55.49 tall */
   private size(): void {
-    for (const s of this.strips) {
-      if (!s.vu) continue;
+    // every width read first, then every size written: one layout, not one per strip (a placement change, 2026-12-10:
+    // 0.4 s of layouts here); a strip at the width it had is left alone
+    const ws = this.strips.map((s) => {
+      if (!s.vu) return 0;
       const cs = getComputedStyle(s.mod);
-      const w = s.mod.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      if (w <= 0) continue;
+      return s.mod.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    });
+    this.strips.forEach((s, i) => {
+      const w = ws[i]!;
+      if (w <= 0 || s.mod.dataset.vuW === String(w)) return;
+      s.mod.dataset.vuW = String(w);
       s.mod.style.setProperty('--strip-vu-w', `${((w * 22) / 55.49).toFixed(1)}px`);
       s.mod.style.setProperty('--strip-vu-h', `${((w * 80) / 55.49).toFixed(1)}px`);
-    }
+    });
   }
 
   /** a frame: `levels(key)` the strip's channels in dBFS, null when there is no TAP */

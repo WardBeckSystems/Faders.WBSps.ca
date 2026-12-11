@@ -32,9 +32,9 @@ export class FadersView {
   constructor(private el: HTMLElement, private routeRack = false) {}
 
   build(): this {
-    faders.onChange(() => this.render());
+    faders.onChange(() => this.renderSoon());
     faders.watch(this.el);
-    racks.onChange(() => this.render());
+    racks.onChange(() => this.renderSoon());
     racks.watch(this.el);
     // channel n = the placement's position n: its name and level, the placement polled while the faders show
     this.follow();
@@ -42,7 +42,7 @@ export class FadersView {
     // a name or a tape changed in another window (the statebase)
     // only the faders' own keys, the placement's and names (user, 2026-12-10: "when i let go of a fader things get
     // slow": every statebase change rebuilt all the strips)
-    onState((k) => /^xtm\.(faders|placement)|names/.test(k), () => this.render());
+    onState((k) => /^xtm\.(faders|placement)|names/.test(k), () => this.renderSoon());
     this.fromAddress();
     this.render();
     window.addEventListener('hashchange', () => this.fromAddress());
@@ -138,8 +138,11 @@ export class FadersView {
       this.followed = p;
       this.unwatch = p?.watch(this.el) ?? null;
     }
-    this.render();
+    this.renderSoon();
   }
+  /** one rebuild a frame, however many asked (a placement change asked three: its pick, its poll, the statebase) */
+  private soon = 0;
+  private renderSoon(): void { if (!this.soon) this.soon = requestAnimationFrame(() => { this.soon = 0; this.render(); }); }
 
   /** Hold an M470R's model number 0.6 s: its microphone opens over the rack (or closes). */
   private hold(e: PointerEvent): void {
