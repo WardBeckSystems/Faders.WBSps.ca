@@ -1,7 +1,8 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
  * The CONSOLE: 24 M470F fader modules (M470F.ts) in three racks of eight, each with two pages, FADER and
- * ROUTE. faders.ts is the TAP client (Faders.WBSps.ca/rust → /api/faders). Without the TAP: dim.
+ * ROUTE; each FADERS rack ends with a CHANNELS module (Channels.WBSps.ca) to bank the console. faders.ts is the TAP client
+ * (Faders.WBSps.ca/rust → /api/faders). Without the TAP: dim.
  */
 
 import { StripMeters } from './strip-meter';
@@ -15,6 +16,7 @@ import { onState } from '../../src/state/statebase';
 import { installPgDefs } from '../../src/modules/pg-fader';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
 import { micPanelHtml, paintMicPanel, micClick, loadMics, tickMic, micPress } from './mic-panel';
+import { channelsHtml, bankClick, bankOf, BANK } from '../../Channels.WBSps.ca/web/channels';
 
 export class FadersView {
   /** the channels turned over from the rack's own page (FADER here, ROUTE in the ROUTE rack) */
@@ -64,6 +66,7 @@ export class FadersView {
       this.send(r, true);
     });
     this.el.addEventListener('click', (e) => {
+      if (bankClick(e)) return; // CHANNELS: the console to another bank
       if ((e.target as HTMLElement).closest('[data-deep-close]')) { this.openMic(null); return; }
       if (this.mic !== null && micClick(e, this.mic, () => this.render())) return;
       const nm = (e.target as HTMLElement).closest<HTMLElement>('.mf-name[data-mtape]');
@@ -181,7 +184,9 @@ export class FadersView {
       this.stamp = -1;
       return;
     }
-    const mods = Array.from({ length: CHANNELS }, (_, i) => m470fHtml(i + 1, this.routeRack !== this.route.has(i + 1))).join('');
+    // each FADERS bank ends with its CHANNELS module (Channels.WBSps.ca), in the room its rack of ten leaves
+    const mods = Array.from({ length: CHANNELS }, (_, i) => m470fHtml(i + 1, this.routeRack !== this.route.has(i + 1))
+      + (!this.routeRack && ((i + 1) % BANK === 0 || i + 1 === CHANNELS) ? channelsHtml(bankOf(i + 1)) : '')).join('');
     this.el.innerHTML = `<div class="wbs-bay mf-bay">${mods}</div>`;
     this.meters.bind(this.el);
     this.stamp = -1;
