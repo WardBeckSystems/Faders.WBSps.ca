@@ -16,7 +16,26 @@ import { M462A } from '../../Filters.WBSps.ca/web/M462A';
 import { M462 } from '../../Filters.WBSps.ca/web/M462';
 import { M466 } from '../../Compressor.WBSps.ca/web/M466';
 import { m466m } from '../../Compressor.WBSps.ca/web/M466M';
-import { filtId as eqId } from './faders';
+import { filtId as eqId, faders } from './faders';
+import { names as chTapes, chName } from './M470F';
+import { maskingTape, tapeStore, type TapeStore } from '../../src/modules/masking-tape';
+import { inY } from '../../Filters.WBSps.ca/web/kit';
+
+/** the sub-groups' names, the tapes on the M473s (summing.ts keeps the same store, xtm.summing) */
+const sgTapes = tapeStore('xtm.summing');
+const sgName = (g: number) => { const l = faders.group(g).label; return l ? l.toUpperCase().slice(0, 12) : `GROUP ${g}`; };
+
+/** An EQ face with a piece of masking tape in the gap above its EQ IN row (user, 2026-12-10: "the EQ need masking tape
+ *  as well that follows the channel", "and sub group names"): the same tape as its channel's (or sub-group's), so
+ *  writing on either writes on both. */
+const taped = (f: InsertFace, store: TapeStore, id: string, fallback: () => string): InsertFace => {
+  const p = f.panel!;
+  return {
+    ...f, tapes: store, tapeMax: 16,
+    panel: { ...p, items: [...p.items, { kind: 'html', key: 'tape', at: [p.w / 2, inY(p) + 9], w: p.w - 8 }] },
+    html: (s) => ({ ...(f.html?.(s) ?? {}), tape: maskingTape(store, id, fallback(), { cls: 'ir-tape' }) }),
+  };
+};
 
 const BANKS: [InsertFace, number][] = [[M462B, 1], [M462A, 9], [M462, 17]];
 /** sub-group n's EQ and compressor ids */
@@ -25,11 +44,11 @@ export const groupCompId = (g: number) => `M466.${30 + g}`;
 
 const CH = [1, 2, 3, 4, 5, 6, 7, 8];
 export const CONSOLE_EQ_FACES: InsertFace[] = BANKS.flatMap(([f, from], b) =>
-  CH.map((k) => ({ ...f, id: eqId(from + k - 1), rackBreak: b > 0 && k === 1 })));
+  CH.map((k) => taped({ ...f, id: eqId(from + k - 1), rackBreak: b > 0 && k === 1 }, chTapes, String(from + k - 1), () => chName(from + k - 1))));
 
 export const SUMMING_FX_FACES: InsertFace[] = [
-  ...CH.map((g) => ({ ...M462B, id: groupEqId(g) })),
-  ...CH.flatMap((g): InsertFace[] => [{ ...M466, id: groupCompId(g), rackBreak: g === 1 || g === 5 }, m466m(groupCompId(g))]),
+  ...CH.map((g) => taped({ ...M462B, id: groupEqId(g) }, sgTapes, String(g), () => sgName(g))),
+  ...CH.flatMap((g): InsertFace[] => [{ ...M466, id: groupCompId(g), rackBreak: g === 1 || g === 5 }, m466m(groupCompId(g), { store: sgTapes, id: String(g), fallback: () => sgName(g) })]),
 ];
 
 export class ConsoleEqView {
