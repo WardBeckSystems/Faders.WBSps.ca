@@ -157,6 +157,10 @@ html:has(#fadersStage:not([style*="display: none"])):has(#fadersRouteStage:not([
 .mf-fm > .strip-vu { position: absolute; right: 0; bottom: 0; z-index: 1; }
 .mf-fm > .mf-pg { right: var(--strip-vu-room, 0px); }
 .mf-route-top > .strip-vu { align-self: flex-start; }
+/* FADERS and FADER ROUTE on screen together (html.xtm-console-stacked): the M470R's meter is the channel's, so the
+   M470F's meter (VU or bars) goes and the fader stands in the middle of its module (user, 2026-12-11) */
+html.xtm-console-stacked #fadersStage .mf-fm > .strip-vu, html.xtm-console-stacked #fadersStage .mf-bars { display: none !important; }
+html.xtm-console-stacked #fadersStage .mf-fm > .mf-pg { right: 0; }
 
 /* the INSERT RETURN in the bottom screw (M470F.ts insRx): the module is its own slot, its screw the button */
 .mf-mod.ir-slot { --wbs-screw-b: none; }
