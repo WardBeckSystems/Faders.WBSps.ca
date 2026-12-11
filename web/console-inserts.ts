@@ -28,12 +28,18 @@ const sgName = (g: number) => { const l = faders.group(g).label; return l ? l.to
 /** An EQ face with a piece of masking tape in the gap above its EQ IN row (user, 2026-12-10: "the EQ need masking tape
  *  as well that follows the channel", "and sub group names"): the same tape as its channel's (or sub-group's), so
  *  writing on either writes on both. */
-const taped = (f: InsertFace, store: TapeStore, id: string, fallback: () => string): InsertFace => {
+const taped = (f: InsertFace, store: TapeStore, id: string, fallback: () => string, ch = 0): InsertFace => {
   const p = f.panel!;
+  // a channel's EQ: ROUTER and FADER keys left of the LF gain, the triangle's other two corners (user, 2026-12-10:
+  // "router and fader on the eq", "it is a triangle now")
+  const nav = ch ? [{ kind: 'html' as const, key: 'nav', at: [+(p.w * 0.24).toFixed(2), inY(p) + 20] as [number, number], w: +(p.w * 0.36).toFixed(2) }] : [];
   return {
     ...f, tapes: store, tapeMax: 16,
-    panel: { ...p, items: [...p.items, { kind: 'html', key: 'tape', at: [p.w / 2, inY(p) + 9], w: p.w - 8 }] },
-    html: (s) => ({ ...(f.html?.(s) ?? {}), tape: maskingTape(store, id, fallback(), { cls: 'ir-tape' }) }),
+    panel: { ...p, items: [...p.items, { kind: 'html', key: 'tape', at: [p.w / 2, inY(p) + 9], w: p.w - 8 }, ...nav] },
+    html: (s) => ({
+      ...(f.html?.(s) ?? {}), tape: maskingTape(store, id, fallback(), { cls: 'ir-tape' }),
+      ...(ch ? { nav: `<div class="ceq-nav"><button type="button" class="mf-turn" data-ceq-to="fadersroute" data-ceq-ch="${ch}" title="ROUTER: this channel's routing (M470R)">ROUTER</button><button type="button" class="mf-turn" data-ceq-to="faders" data-ceq-ch="${ch}" title="FADER: this channel's fader (M470F)">FADER</button></div>` } : {}),
+    }),
   };
 };
 
@@ -44,7 +50,7 @@ export const groupCompId = (g: number) => `M466.${30 + g}`;
 
 const CH = [1, 2, 3, 4, 5, 6, 7, 8];
 export const CONSOLE_EQ_FACES: InsertFace[] = BANKS.flatMap(([f, from], b) =>
-  CH.map((k) => taped({ ...f, id: eqId(from + k - 1), rackBreak: b > 0 && k === 1 }, chTapes, String(from + k - 1), () => chName(from + k - 1))));
+  CH.map((k) => taped({ ...f, id: eqId(from + k - 1), rackBreak: b > 0 && k === 1 }, chTapes, String(from + k - 1), () => chName(from + k - 1), from + k - 1)));
 
 export const SUMMING_FX_FACES: InsertFace[] = [
   ...CH.map((g) => taped({ ...M462B, id: groupEqId(g) }, sgTapes, String(g), () => sgName(g))),
@@ -55,6 +61,14 @@ export class ConsoleEqView {
   constructor(private el: HTMLElement) {}
   build(): this {
     new InsertRack(this.el, CONSOLE_EQ_FACES, 'CEQ').build();
+    // ROUTER / FADER on a channel's EQ: that rack in this one's place, on the channel's bank
+    this.el.addEventListener('click', (e) => {
+      const k = (e.target as HTMLElement).closest<HTMLElement>('[data-ceq-to]');
+      if (!k) return;
+      e.stopPropagation();
+      const bank = Math.floor((+k.dataset.ceqCh! - 1) / 8);
+      window.dispatchEvent(new CustomEvent('xtm-rack-swap', { detail: { from: 'consoleeq', to: k.dataset.ceqTo, page: bank, bank } }));
+    }, true);
     return this;
   }
 }

@@ -255,6 +255,9 @@ export function m470fHtml(n: number, route: boolean): string {
          no FLT / COMP keys above it (user, 2026-12-07: "get rid of filter and compresor") -->
     <div class="mf-foot-keys mf-foot-route">
       <button type="button" class="mf-turn" data-mf-key="page" title="${route ? 'FADER page' : 'ROUTE page: MASTER, SUB, AUX'}">${route ? 'FADER' : 'ROUTE'}</button>
+      <!-- the triangle (user, 2026-12-10: "fader and EQ on the router... router and fader on the eq and router and eq
+           buttons on the fader", "it is a triangle now"): EQ opens this channel's EQ rack in this rack's place -->
+      <button type="button" class="mf-turn mf-eq" data-mf-key="eq" title="EQ: this channel's equalizer (CONSOLE EQ)">EQ</button>
     </div>
     <!-- the tape at the foot (user, 2026-12-09: "masking down") -->
     ${maskingTape(names, String(n), name, { cls: 'mf-name', attrs: ` data-mf-name="${n}"` })}
