@@ -14,8 +14,8 @@ It runs what [test/module-test.json](test/module-test.json) lists:
 
 - links: every link in this repo's Markdown and HTML resolves, files tracked by git, `#anchors` on their headings
 - rust: `cargo test` of `wbs-faders` in the Audio Tap's checkout
-- browser: the XTM built and opened headless, CONSOLE → FADERS pressed: at least 10 modules; M470F shown; no part spilling out of a module, no script error
-- browser: the XTM built and opened headless, CONSOLE → FADER ROUTE pressed: at least 10 modules; M470R shown; no part spilling out of a module, no script error
+- browser: the XTM built and opened headless, CONSOLE → FADERS pressed: at least 9 modules (a bank: 8 channels + M470B); M470F and M470B shown; no part spilling out of a module, no script error
+- browser: the XTM built and opened headless, CONSOLE → FADER ROUTE pressed: at least 9 modules (a bank: 8 channels + M470B); M470R and M470B shown; no part spilling out of a module, no script error
 - browser: the XTM built and opened headless, CONSOLE → SUMMING pressed: at least 9 modules; M473, M479 shown; no part spilling out of a module, no script error
 - api (when the Tap answers on :8467, GET only): `/api/faders` answers 200 JSON with the listed keys
 

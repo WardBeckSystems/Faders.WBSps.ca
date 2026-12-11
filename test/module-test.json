@@ -1,7 +1,7 @@
 {
   "views": [
-    {"view": "faders", "minModules": 10, "models": ["M470F"]},
-    {"view": "fadersroute", "minModules": 10, "models": ["M470R"]},
+    {"view": "faders", "minModules": 9, "models": ["M470F", "M470B"]},
+    {"view": "fadersroute", "minModules": 9, "models": ["M470R", "M470B"]},
     {"view": "summing", "minModules": 9, "models": ["M473", "M479"]}
   ],
   "rust": {"crates": ["wbs-faders"]},
