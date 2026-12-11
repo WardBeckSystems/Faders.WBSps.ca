@@ -17,6 +17,7 @@ import { StripMeters, stripBars, stripVu } from './strip-meter';
 import { PG_CAP, installPgDefs, pgCapAttr } from '../../src/modules/pg-fader';
 import { squareVuSvg, moveDial, SQVU_DEFS } from '../../src/modules/square-vu';
 import { racks } from '../../src/audio/engine/racks';
+import { flowOptions } from '../../src/modules/flow-options';
 import { shownFrames } from '../../src/modules/visible-loop';
 import { maskingTape, tapeStore, editTape, tapeBusy } from '../../src/modules/masking-tape';
 import { placement } from '../../src/modules/venue/current';
@@ -33,10 +34,9 @@ const auxNames = tapeStore('xtm.summing.aux');
 const ownOut = (id: string) => /^wbs-faders-(master|sub|aux|s\d|a\d)$/.test(id) || /^wbs-faders-g?(filt|comp|ins)-/.test(id);
 
 function pick(g: Group): string {
-  const opts = racks.flows.filter((f) => !ownOut(f.id))
-    .map((f) => `<option value="${esc(f.id)}"${f.id === g.flow ? ' selected' : ''} title="${esc(`${f.domain} · ${f.channels} ch`)}">${esc(f.label)} (${f.channels})</option>`).join('');
+  const { attr, opts } = flowOptions('summing', (f) => ownOut(f.id), g.flow);
   const lost = g.flow && !racks.flows.some((f) => f.id === g.flow) ? `<option value="${esc(g.flow)}" selected>${esc(g.label || g.flow)}</option>` : '';
-  return `<select class="ir-rx-pick mf-pick" data-sg-group="${g.group}" data-dm-cols="8" data-dm-rows="2" aria-label="${esc(`SUB GROUP ${g.group}: SUB ${g.group} direct, plus a flow`)}" title="${esc(`SUB ${g.group} comes in directly; pick a flow to sum in beside it`)}"${faders.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it does the summing"'}><option value="">${faders.online ? `SUB ${g.group}` : 'no TAP'}</option>${lost}${opts}</select>`;
+  return `<select class="ir-rx-pick mf-pick"${attr} data-sg-group="${g.group}" data-dm-cols="8" data-dm-rows="2" aria-label="${esc(`SUB GROUP ${g.group}: SUB ${g.group} direct, plus a flow`)}" title="${esc(`SUB ${g.group} comes in directly; pick a flow to sum in beside it`)}"${faders.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it does the summing"'}><option value="">${faders.online ? `SUB ${g.group}` : 'no TAP'}</option>${lost}${opts}</select>`;
 }
 
 /** the bus's meter beside the fader (user, 2026-12-09: "these meter should be the ams81 ones"): a micro POD-22 bar per

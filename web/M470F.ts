@@ -17,6 +17,7 @@ import { stripBars, stripVu } from './strip-meter';
 import { ELMA_KNOB } from '../../WebRouter/src/ams81';
 import { PG_CAP, pgCapAttr } from '../../src/modules/pg-fader';
 import { racks } from '../../src/audio/engine/racks';
+import { flowOptions } from '../../src/modules/flow-options';
 import { maskingTape, tapeStore } from '../../src/modules/masking-tape';
 import { micTape } from './mic-panel';
 import { rxScrew, rxSlotOpen, rxScrewClick } from '../../src/modules/insert-rack';
@@ -81,11 +82,10 @@ export const MF_SCALE = `<span class="pgf-scale" aria-hidden="true">${MF_MARKS.m
 /** A red input selector: any MXL flow but the rack's own outputs. */
 function pick(c: FaderCh): string {
   // never the rack's own outputs (MASTER, SUB, AUX, each SUB / AUX summing output, the insert sends)
-  const opts = racks.flows.filter((f) => !OWN.includes(f.id) && !f.id.startsWith('wbs-faders-'))
-    .map((f) => `<option value="${esc(f.id)}"${f.id === c.flow ? ' selected' : ''} title="${esc(`${f.domain} · ${f.channels} ch · ${f.id}`)}">${esc(f.label)} (${f.channels})</option>`).join('');
+  const { attr, opts } = flowOptions('faders-ch', (f) => OWN.includes(f.id) || f.id.startsWith('wbs-faders-'), c.flow, { title: (f) => `${f.domain} · ${f.channels} ch · ${f.id}` });
   const lost = c.flow && !racks.flows.some((f) => f.id === c.flow) ? `<option value="${esc(c.flow)}" selected>${esc(c.label || c.flow)}</option>` : '';
   const name = c.stereo ? `ST ${c.ch}` : chName(c.ch);
-  return `<select class="ir-rx-pick mf-pick" data-mf-ch="${c.ch}" data-dm-cols="8" data-dm-rows="2" aria-label="${esc(`${name} source`)}"${faders.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it does the mixing"'}><option value="">${faders.online ? `${name} —` : 'no TAP'}</option>${lost}${opts}</select>`;
+  return `<select class="ir-rx-pick mf-pick"${attr} data-mf-ch="${c.ch}" data-dm-cols="8" data-dm-rows="2" aria-label="${esc(`${name} source`)}"${faders.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it does the mixing"'}><option value="">${faders.online ? `${name} —` : 'no TAP'}</option>${lost}${opts}</select>`;
 }
 
 export const key = (attrs: string, lit: boolean, colour: string, label: string, title: string) =>
@@ -209,8 +209,7 @@ export function insRx(kind: InsKind, n: number, c: { ins?: boolean; ins_send?: s
   const live = !!r && r.inputs.length > 0 && r.channels > 0;
   const err = !!c.ins && !live;
   // anything the router may take (never its own outputs, wbs-router-*)
-  const opts = racks.flows.filter((f) => !f.id.startsWith('wbs-router-'))
-    .map((f) => `<option value="${esc(f.id)}"${f.id === cur ? ' selected' : ''} title="${esc(`${f.domain} · ${f.channels} ch`)}">${esc(f.label)} (${f.channels})</option>`).join('');
+  const { attr, opts } = flowOptions('faders-insret', (f) => f.id.startsWith('wbs-router-'), cur);
   const lost = cur && !racks.flows.some((f) => f.id === cur) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : '';
   const ok = faders.online && !!r;
   const back = !c.ins ? 'INS out' : c.ins_label && live ? `◀ ${c.ins_label}` : 'dry: nothing comes back';
@@ -219,7 +218,7 @@ export function insRx(kind: InsKind, n: number, c: { ins?: boolean; ins_send?: s
   return {
     cls: ` ir-slot${rxSlotOpen(id)}`,
     html: `<div class="wbs-mod-grp ir-rx mf-ins-rx" data-title="INSERT RETURN">
-      <select class="ir-rx-pick mf-pick" data-mf-insret="${kind}:${n}" data-dm-cols="8" data-dm-rows="2" aria-label="${esc(`${dest}: the INSERT return`)}" title="${esc(`${dest}: routed here, it comes back into the INSERT`)}"${ok ? '' : ' disabled'}><option value="">${ok ? `${dest} —` : faders.online ? 'no RETURNS' : 'no TAP'}</option>${lost}${ok ? opts : ''}</select>
+      <select class="ir-rx-pick mf-pick"${ok ? attr : ''} data-mf-insret="${kind}:${n}" data-dm-cols="8" data-dm-rows="2" aria-label="${esc(`${dest}: the INSERT return`)}" title="${esc(`${dest}: routed here, it comes back into the INSERT`)}"${ok ? '' : ' disabled'}><option value="">${ok ? `${dest} —` : faders.online ? 'no RETURNS' : 'no TAP'}</option>${lost}${ok ? opts : ''}</select>
       <div class="ir-tx" title="${esc(`sends ${send}`)}">▶ ${esc(send)}</div>
       <div class="ir-tx${err ? ' ir-tx-err' : ''}">${esc(back)}</div>
     </div>${screw}`,

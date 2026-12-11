@@ -47,26 +47,20 @@ export class StripMeters {
       const vuEl = m.querySelector<HTMLElement>('.strip-vu');
       return { key: m.dataset.stripMeter!, rack: bars ? new Pod22Rack8(bars) : null, needle: vuEl?.querySelector('.ir-vu-needle') ?? null, vu: vuEl, mod: m.closest<HTMLElement>('.wbs-mod') ?? m };
     });
-    this.size();
-    if (!this.ro) { this.ro = new ResizeObserver(() => this.size()); this.ro.observe(root); }
+    // each module's content box from its ResizeObserver, after the page's own layout and before its paint: nothing
+    // read from the page here (XTM#66: a render's first size() forced ~0.5 s of layout on a 100k-element page)
+    this.ro?.disconnect();
+    this.ro = new ResizeObserver((es) => es.forEach((e) => this.size(e.target as HTMLElement, e.contentRect.width)));
+    for (const st of this.strips) if (st.vu) this.ro.observe(st.mod);
   }
 
-  /** the VU's one size: 22 / 55.49 of the module's panel wide, 80 / 55.49 tall */
-  private size(): void {
-    // every width read first, then every size written: one layout, not one per strip (a placement change, 2026-12-10:
-    // 0.4 s of layouts here); a strip at the width it had is left alone
-    const ws = this.strips.map((s) => {
-      if (!s.vu) return 0;
-      const cs = getComputedStyle(s.mod);
-      return s.mod.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    });
-    this.strips.forEach((s, i) => {
-      const w = ws[i]!;
-      if (w <= 0 || s.mod.dataset.vuW === String(w)) return;
-      s.mod.dataset.vuW = String(w);
-      s.mod.style.setProperty('--strip-vu-w', `${((w * 22) / 55.49).toFixed(1)}px`);
-      s.mod.style.setProperty('--strip-vu-h', `${((w * 80) / 55.49).toFixed(1)}px`);
-    });
+  /** the VU's one size: 22 / 55.49 of the module's panel (its content box) wide, 80 / 55.49 tall */
+  private size(mod: HTMLElement, w: number): void {
+    // a strip at the width it had is left alone
+    if (w <= 0 || mod.dataset.vuW === String(w)) return;
+    mod.dataset.vuW = String(w);
+    mod.style.setProperty('--strip-vu-w', `${((w * 22) / 55.49).toFixed(1)}px`);
+    mod.style.setProperty('--strip-vu-h', `${((w * 80) / 55.49).toFixed(1)}px`);
   }
 
   /** a frame: `levels(key)` the strip's channels in dBFS, null when there is no TAP */
