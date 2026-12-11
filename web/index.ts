@@ -8,7 +8,7 @@
 import { patchRack } from '../../src/modules/rack-patch';
 import { StripMeters } from './strip-meter';
 import { racks } from '../../src/audio/engine/racks';
-import { shownFrames } from '../../src/modules/visible-loop';
+import { shownFrames, isShown, onShown } from '../../src/modules/visible-loop';
 import { faders, CHANNELS, SUBS, faderDb, FADER_OFF } from './faders';
 
 import { m470fHtml, auxRot, sensRot, names, levelOf, pgPos, depthOf, panOf, pushOf, pullOf, tapeStack, setTapeStack, stackSource } from './M470F';
@@ -72,6 +72,8 @@ export class FadersView {
     this.el.addEventListener('pointerdown', (e) => { if ((e.target as HTMLElement).closest('input[data-mf]')) this.held = true; });
     // let go: rebuilt only if a rebuild was held back while the fader moved (render() returned early)
     window.addEventListener('pointerup', () => { if (this.held) { this.held = false; if (this.owed) this.render(); } });
+    // a rack off screen is drawn again when it next shows, once, not on each word that comes while it is hidden
+    onShown(this.el, (on) => { if (on && this.owed) this.render(); });
     this.el.addEventListener('dblclick', (e) => {
       const r = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-mf]');
       if (!r) return;
@@ -206,6 +208,8 @@ export class FadersView {
     installPgDefs();
     if (anyMic()) loadMics(() => this.render()); // the scribble strips' mic sketches (once: loadMics keeps it)
     if (this.held || tapeBusy(this.el)) { this.owed = true; return; }
+    // (#66: FADER ROUTE behind FADERS redrew with it, on every word the TAP sent while it opened)
+    if (this.built && this.mic === null && !isShown(this.el)) { this.owed = true; return; }
     this.owed = false;
     if (this.mic !== null) {
       // the M470R in the rack's first place, its microphone over the rest (as a module's deep settings)

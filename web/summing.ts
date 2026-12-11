@@ -19,7 +19,7 @@ import { PG_CAP, installPgDefs, pgCapAttr } from '../../src/modules/pg-fader';
 import { squareVuSvg, moveDial, SQVU_DEFS } from '../../src/modules/square-vu';
 import { racks } from '../../src/audio/engine/racks';
 import { flowOptions } from '../../src/modules/flow-options';
-import { shownFrames } from '../../src/modules/visible-loop';
+import { shownFrames, drawWhenShown } from '../../src/modules/visible-loop';
 import { maskingTape, tapeStore, editTape, tapeBusy } from '../../src/modules/masking-tape';
 import { placement } from '../../src/modules/venue/current';
 import { onState } from '../../src/state/statebase';
@@ -113,7 +113,7 @@ export class SummingView {
   build(): this {
     faders.onChange(() => this.render());
     faders.watch(this.el);
-    racks.onChange(() => this.render());
+    racks.onChange(drawWhenShown(this.el, () => this.render()));
     racks.watch(this.el);
     onState((k) => /^xtm\.(faders|summing|placement)|names/.test(k), () => this.render()); // its own keys only
     this.render();
