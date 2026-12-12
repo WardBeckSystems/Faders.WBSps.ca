@@ -7,8 +7,13 @@ use wbs_plugin::{json_reply, Plugin, RouteResult};
 struct FadersPlugin;
 
 impl Plugin for FadersPlugin {
+    wbs_plugin::endpoints!();
     fn name(&self) -> &'static str {
         "faders"
+    }
+
+    fn devices(&self) -> Vec<wbs_plugin::Device> {
+        crate::devices()
     }
 
     fn get(&self, path: &str, _query: &str) -> Option<RouteResult> {

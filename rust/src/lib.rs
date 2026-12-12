@@ -490,6 +490,90 @@ pub fn status() -> Value {
     json!({"channels": channels, "groups": groups, "aux_masters": aux_masters, "buses": {"master": bus(0), "sub": bus(1), "aux": bus(2)}, "outs": outs, "error": r.error})
 }
 
+/// The devices the rack made (GET /api/plugins): the 24 M470F channels, the eight M473 sub-groups, then the buses:
+/// MASTER, SUB 1 … 8, AUX 1 … 4 (with its M479). Cheap: the rack under its lock.
+pub fn devices() -> Vec<wbs_plugin::Device> {
+    devices_of(&lock(rack()))
+}
+
+fn devices_of(r: &Rack) -> Vec<wbs_plugin::Device> {
+    use wbs_plugin::Device;
+    let sends = |slot: usize| -> Vec<String> { r.sends.get(slot).map(|a| a.iter().flatten().map(|f| f.flow_id.clone()).collect()).unwrap_or_default() };
+    let ep = |id: &str| vec![format!("/api/faders#{id}")];
+    let mut v = Vec::new();
+    for (k, s) in r.strips.iter().enumerate() {
+        let mut reads: Vec<String> = Vec::new();
+        if !s.flow.is_empty() {
+            reads.push(s.flow.clone());
+            reads.extend((0..2).filter(|w| s.ins[*w]).map(|w| rack_out(&insert_module(k, w))));
+        }
+        if s.point {
+            reads.push(ins_ret_flow(k));
+        }
+        let id = format!("ch{}", k + 1);
+        v.push(Device {
+            label: format!("M470F CH {}", k + 1),
+            kind: "channel".into(),
+            on: s.on,
+            writes: sends(k),
+            reads,
+            endpoints: ep(&id),
+            extra: json!({"level_db": s.level_db, "pan": s.pan, "solo": s.solo, "m1": s.m1, "m2": s.m2, "subs": s.subs, "filt": s.ins[0], "comp": s.ins[1], "ins": s.point}),
+            id,
+        });
+    }
+    for (g, x) in r.groups.iter().enumerate() {
+        let mut reads: Vec<String> = Vec::new();
+        if !x.flow.is_empty() {
+            reads.push(x.flow.clone());
+        }
+        reads.extend((0..2).filter(|w| x.ins[*w]).map(|w| rack_out(&group_insert_module(g, w))));
+        if x.point {
+            reads.push(group_ins_ret_flow(g));
+        }
+        let id = format!("sg{}", g + 1);
+        v.push(Device {
+            label: format!("M473 SUB-GROUP {}", g + 1),
+            kind: "bus".into(),
+            on: x.on,
+            writes: sends(STRIPS + g),
+            reads,
+            endpoints: ep(&id),
+            extra: json!({"level_db": x.level_db, "m1": x.m1, "m2": x.m2, "channels": x.channels}),
+            id,
+        });
+    }
+    v.push(Device {
+        id: "master".into(),
+        label: OUTS[0].1.into(),
+        kind: "bus".into(),
+        on: r.outs[0].is_some(),
+        writes: vec![OUTS[0].0.into()],
+        endpoints: ep("master"),
+        extra: json!({"channels": OUTS[0].2}),
+        ..Default::default()
+    });
+    for j in 0..DYN {
+        let (flow, label) = dyn_out(j);
+        let (bus, n) = if j < SUBS { (1, j + 1) } else { (2, j - SUBS + 1) };
+        let mut writes = vec![OUTS[bus].0.to_string()];
+        if r.dyn_outs[j].is_some() {
+            writes.push(flow.clone());
+        }
+        let id = if bus == 1 { format!("sub{n}") } else { format!("aux{n}") };
+        let mut d = Device { label, kind: "bus".into(), on: r.outs[bus].is_some(), writes, endpoints: ep(&id), extra: json!({"summing_out": flow, "open": r.dyn_outs[j].is_some()}), id, ..Default::default() };
+        if bus == 2 {
+            let m = r.aux_masters[n - 1];
+            d.on &= m.on;
+            d.reads = vec![format!("wbs-coms-aux{n}")];
+            d.extra["level_db"] = json!(m.level_db);
+            d.endpoints.push(format!("/api/faders#aux_master{n}"));
+        }
+        v.push(d);
+    }
+    v
+}
+
 fn num(d: &Map<String, Value>, k: &str, r: [f64; 2]) -> Result<Option<f64>, String> {
     match d.get(k) {
         None => Ok(None),
@@ -1383,6 +1467,21 @@ pub fn start() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn devices_channels_groups_buses() {
+        let d = devices();
+        let ids: Vec<&str> = d.iter().map(|x| x.id.as_str()).collect();
+        let mut want: Vec<String> = (1..=STRIPS).map(|n| format!("ch{n}")).collect();
+        want.extend((1..=GROUPS).map(|n| format!("sg{n}")));
+        want.push("master".into());
+        want.extend((1..=SUBS).map(|n| format!("sub{n}")));
+        want.extend((1..=4).map(|n| format!("aux{n}")));
+        assert_eq!(ids, want);
+        assert!(d[..STRIPS].iter().all(|x| x.kind == "channel"));
+        assert!(d[STRIPS..].iter().all(|x| x.kind == "bus"));
+        assert_eq!(d.iter().find(|x| x.id == "aux2").unwrap().writes[0], "wbs-faders-aux");
+    }
 
     fn run(s: &Strip, l: f64, r: f64) -> [Vec<Vec<f64>>; 3] {
         let mut buses: [Vec<Vec<f64>>; 3] = std::array::from_fn(|i| vec![vec![0.0; 1]; OUTS[i].2]);
