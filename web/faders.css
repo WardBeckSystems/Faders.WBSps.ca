@@ -213,3 +213,7 @@ html.xtm-console-stacked #fadersStage .mf-fm > .mf-pg { right: 0; }
 .mf-tape-mic svg { width: 100%; height: 100%; display: block; }
 .mf-tape-mic svg :is(path, circle, ellipse, rect, line, polyline, polygon) { stroke: #1d3f9e !important; fill: none !important; stroke-opacity: 1 !important; }
 .mf-tape-mic svg text { display: none; }
+
+/* the source screen as wide as the module, its top on the screw, its foot on CH ON (user, 2026-12-12: "wider, kissing
+   the screw kissing the CH on") */
+.mf-mod .mf-fader-page > .dm-select { width: 100%; max-width: none; box-sizing: border-box; margin: 0 0 -5px; }
