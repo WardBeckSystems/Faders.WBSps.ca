@@ -20,6 +20,7 @@ import { filtId as eqId, faders } from './faders';
 import { names as chTapes, chName } from './M470F';
 import { maskingTape, tapeStore, type TapeStore } from '../../src/modules/masking-tape';
 import { inY } from '../../Filters.WBSps.ca/web/kit';
+import { channelsHtml, channelsClick, consoleViews } from '../../Channels.WBSps.ca/web/channels';
 
 /** the sub-groups' names, the tapes on the M473s (summing.ts keeps the same store, xtm.summing) */
 const sgTapes = tapeStore('xtm.summing');
@@ -50,7 +51,12 @@ export const groupCompId = (g: number) => `M466.${30 + g}`;
 
 const CH = [1, 2, 3, 4, 5, 6, 7, 8];
 export const CONSOLE_EQ_FACES: InsertFace[] = BANKS.flatMap(([f, from], b) =>
-  CH.map((k) => taped({ ...f, id: eqId(from + k - 1), rackBreak: b > 0 && k === 1 }, chTapes, String(from + k - 1), () => chName(from + k - 1), from + k - 1)));
+  CH.map((k) => ({
+    ...taped({ ...f, id: eqId(from + k - 1), rackBreak: b > 0 && k === 1 }, chTapes, String(from + k - 1), () => chName(from + k - 1), from + k - 1),
+    // each bank's eight EQs then its CHANNELS module, as in the FADER ROUTE rack (user, 2026-12-12: "the channel and eq
+    // selectors with the EQ as well"): its banks, then ROUTE · EQ (lit) · FADER
+    ...(k === CH.length ? { after: () => channelsHtml(b, consoleViews('consoleeq')) } : {}),
+  })));
 
 export const SUMMING_FX_FACES: InsertFace[] = [
   ...CH.map((g) => taped({ ...M462B, id: groupEqId(g) }, sgTapes, String(g), () => sgName(g))),
@@ -63,6 +69,7 @@ export class ConsoleEqView {
     new InsertRack(this.el, CONSOLE_EQ_FACES, 'CEQ').build();
     // ROUTER / FADER on a channel's EQ: that rack in this one's place, on the channel's bank
     this.el.addEventListener('click', (e) => {
+      if (channelsClick(e, 'consoleeq')) return; // CHANNELS: the console banked, or this rack turned
       const k = (e.target as HTMLElement).closest<HTMLElement>('[data-ceq-to]');
       if (!k) return;
       e.stopPropagation();

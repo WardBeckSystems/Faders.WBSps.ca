@@ -17,16 +17,7 @@ import { onState } from '../../src/state/statebase';
 import { installPgDefs } from '../../src/modules/pg-fader';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
 import { micPanelHtml, paintMicPanel, micClick, loadMics, tickMic, micPress, anyMic } from './mic-panel';
-import { channelsHtml, bankClick, bankOf, viewKeyClick, BANK } from '../../Channels.WBSps.ca/web/channels';
-
-/** the FADER ROUTE rack's CHANNELS module: its banks, then the rack's views (ROUTE lit, EQ, FADER) */
-const ROUTE_VIEWS = [
-  { label: 'ROUTE', title: 'ROUTE: this rack, the bank routing (M470R)', on: true, to: 'fadersroute' },
-  { label: 'EQ', title: 'EQ: this rack, the bank equalizers', on: false, to: 'consoleeq' },
-  // FADER: this rack to the bank's faders, the console's triangle ROUTE · EQ · FADER (user, 2026-12-10: "this is
-  // missing the FADER in the M470B")
-  { label: 'FADER', title: 'FADER: this rack, the bank faders (M470F)', on: false, to: 'faders' },
-];
+import { channelsHtml, channelsClick, consoleViews, bankOf, BANK } from '../../Channels.WBSps.ca/web/channels';
 
 export class FadersView {
   /** the channels turned over from the rack's own page (FADER here, ROUTE in the ROUTE rack) */
@@ -81,10 +72,8 @@ export class FadersView {
       this.send(r, true);
     });
     this.el.addEventListener('click', (e) => {
-      if (bankClick(e)) return; // CHANNELS: the console to another bank
-      // CHANNELS on the FADER ROUTE rack: ROUTE / EQ, the rack to the bank's EQ
-      const bk = (e.target as HTMLElement).closest<HTMLElement>('.mf-banks')?.dataset.mfBank;
-      if (bk !== undefined && viewKeyClick(e, this.routeRack ? 'fadersroute' : 'faders', +bk)) return;
+      // CHANNELS: the console to another bank; on the FADER ROUTE rack ROUTE / EQ / FADER turn the rack
+      if (channelsClick(e, this.routeRack ? 'fadersroute' : 'faders')) return;
       if ((e.target as HTMLElement).closest('[data-deep-close]')) { this.openMic(null); return; }
       if (this.mic !== null && micClick(e, this.mic, () => this.render())) return;
       const nm = (e.target as HTMLElement).closest<HTMLElement>('.mf-name[data-mtape]');
@@ -226,7 +215,7 @@ export class FadersView {
     if (faders.online) for (let i = 1; i <= CHANNELS; i++) stackSource(faders.ch(i));
     // each FADERS bank ends with its CHANNELS module (Channels.WBSps.ca), in the room its rack of ten leaves
     const mods = Array.from({ length: CHANNELS }, (_, i) => m470fHtml(i + 1, this.routeRack !== this.route.has(i + 1))
-      + (((i + 1) % BANK === 0 || i + 1 === CHANNELS) ? channelsHtml(bankOf(i + 1), this.routeRack ? ROUTE_VIEWS : []) : '')).join('');
+      + (((i + 1) % BANK === 0 || i + 1 === CHANNELS) ? channelsHtml(bankOf(i + 1), this.routeRack ? consoleViews('fadersroute') : []) : '')).join('');
     // the same rack as last time (a placement's poll asks every second): nothing rebuilt (#66, a trace 2026-12-11: the
     // whole rack rebuilt and fitted again each poll, ~0.3 s a time)
     const html = `<div class="wbs-bay mf-bay">${mods}</div>`;
