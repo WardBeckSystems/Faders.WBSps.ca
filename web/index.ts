@@ -62,7 +62,7 @@ export class FadersView {
     });
     this.el.addEventListener('pointerdown', (e) => { if ((e.target as HTMLElement).closest('input[data-mf]')) this.held = true; });
     // let go: rebuilt only if a rebuild was held back while the fader moved (render() returned early)
-    window.addEventListener('pointerup', () => { if (this.held) { this.held = false; if (this.owed) this.render(); } });
+    for (const ev of ['pointerup', 'pointercancel'] as const) window.addEventListener(ev, () => { if (this.held) { this.held = false; if (this.owed) this.render(); } });
     // a rack off screen is drawn again when it next shows, once, not on each word that comes while it is hidden
     onShown(this.el, (on) => { if (on && this.owed) this.render(); });
     this.el.addEventListener('dblclick', (e) => {

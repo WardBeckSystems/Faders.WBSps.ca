@@ -128,7 +128,7 @@ export class SummingView {
       if (r) this.send(r, false);
     });
     this.el.addEventListener('pointerdown', (e) => { if ((e.target as HTMLElement).closest('input[data-mf]')) this.held = true; });
-    window.addEventListener('pointerup', () => { if (this.held) { this.held = false; if (this.owed) this.render(); } }); // let go: rebuilt only if one was held back
+    for (const ev of ['pointerup', 'pointercancel'] as const) window.addEventListener(ev, () => { if (this.held) { this.held = false; if (this.owed) this.render(); } }); // let go: rebuilt only if one was held back
     this.el.addEventListener('dblclick', (e) => {
       const r = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-mf]');
       if (!r) return;
