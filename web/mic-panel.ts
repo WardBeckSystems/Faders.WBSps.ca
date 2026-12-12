@@ -43,9 +43,18 @@ const modelsOf = (maker: string) => (cat ?? []).filter((m) => m.maker === maker)
 
 /** A channel's mic, kept in this browser (both FADERS racks share it). */
 const KEY = 'xtm.faders.mics';
-interface Chosen { maker: string; model: string; pattern?: string }
+export interface Chosen { maker: string; model: string; pattern?: string }
 const CHOSEN: Record<string, Chosen> = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } })();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(CHOSEN)); } catch {} };
+/** a channel's mic set from elsewhere (the placement's channel editor, src/modules/venue/editor.ts); null clears it */
+export function setMic(n: number, c: Chosen | null): void {
+  if (c && c.maker && c.model) CHOSEN[n] = c; else delete CHOSEN[n];
+  save();
+}
+/** what is chosen for a channel (maker, model, pattern), whether the catalogue is in or not */
+export const chosenOf = (n: number): Chosen | null => CHOSEN[n] ?? null;
+/** the whole catalogue, once loaded (loadMics) */
+export const micCatalogue = (): Mic[] => cat ?? [];
 /** any channel with a mic chosen (the catalogue loaded at once then, for the scribble strips' sketches) */
 export const anyMic = (): boolean => Object.keys(CHOSEN).length > 0;
 export function micOf(n: number): (Mic & { pattern: string }) | null {
@@ -61,7 +70,7 @@ const PAT_NAME: Record<string, string> = {
   hypercardioid: 'HYPER CARDIOID', 'figure-8': 'FIGURE 8', hemispherical: 'HEMI SPHERE', shotgun: 'SHOTGUN',
   multi: 'MULTI PATTERN', xy: 'X/Y STEREO', blumlein: 'BLUMLEIN', ms: 'M/S STEREO', binaural: 'BINAURAL',
 };
-const patName = (p: string) => PAT_NAME[p] ?? p.toUpperCase();
+export const patName = (p: string) => PAT_NAME[p] ?? p.toUpperCase();
 
 /** The mic in silk screen, its pattern over it: the chosen pattern solid, the mic's others faint behind. */
 function drawing(n: number, m: (Mic & { pattern: string }) | null): string {
