@@ -11,7 +11,9 @@
 .mf-fm { position: relative; width: 100%; }
 /* the fader: the shared P&G fader (css/components/pg-fader.css), its scale on the left, the meter bars on the right */
 .mf-pg { position: absolute; inset: 0; }
-.mf-bars { position: absolute; top: 0; bottom: 0; left: calc(50% + 26px); display: flex; gap: 3px; }
+/* the bars clear of the fader's right-hand scale (user, 2026-12-11: "the vu meter here in the mccurdy need to be to the
+   right more") */
+.mf-bars { position: absolute; top: 0; bottom: 0; left: calc(50% + 46px); display: flex; gap: 3px; }
 .mf-bar { --lvl: 0; position: relative; display: block; width: 7px; background: #08090b; border-radius: 2px; overflow: hidden; box-shadow: inset 0 0 0 1px #000; }
 .mf-bar > i { position: absolute; left: 1px; right: 1px; bottom: 1px; height: calc((100% - 2px) * var(--lvl)); background: linear-gradient(0deg, #12a84e 0%, #12a84e 70%, #d99b00 85%, #d41e08 100%); background-size: 100% calc(100% / max(var(--lvl), 0.001)); background-position: bottom; border-radius: 1px; }
 .mf-mod .wr-chon { flex: none; }
