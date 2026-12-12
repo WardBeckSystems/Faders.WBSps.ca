@@ -3,8 +3,9 @@
  * The console's own inserts, the TAP's racks (Faders.WBSps.ca/rust insert_module / the sub-groups' inserts):
  *
  *   CONSOLE EQ   (user, 2026-12-10: "a rack of M462B for channels 1-8, M462A for 9-16, then … M462 for 17-24", "the
- *                EQs are inserted between the router and the fader"): three racks of eight, CH n's EQ insert.
- *                Bank b's module k is <model>.<11 + k>: M462B.11 … M462B.18, M462A.11 … .18, M462.11 … .18.
+ *                EQs are inserted between the router and the fader"): six racks of eight, CH n's EQ insert.
+ *                Bank b's module k is <model>.<11 + k>: M462B.11 … M462B.18, M462A.11 … .18, M462.11 … .18, then for
+ *                CH 25-48 (2026-12-12, not placed) the same three at .51 … .58.
  *   SUMMING FX   (user, 2026-12-10: "in the summing section, I would like a compressor and EQ for each summing", "M466M
  *                with those compressors"): sub-group n's EQ M462B.<30 + n>, its compressor M466.<30 + n> and that
  *                compressor's M466M meter. Rack 1 the eight EQs, racks 2 and 3 four M466 + M466M pairs each.
@@ -44,7 +45,8 @@ const taped = (f: InsertFace, store: TapeStore, id: string, fallback: () => stri
   };
 };
 
-const BANKS: [InsertFace, number][] = [[M462B, 1], [M462A, 9], [M462, 17]];
+/** the console's banks of eight, each its EQ model: 1-24 the placement's, 25-48 the user's own (filtId: copies .51 …) */
+const BANKS: [InsertFace, number][] = [[M462B, 1], [M462A, 9], [M462, 17], [M462B, 25], [M462A, 33], [M462, 41]];
 /** sub-group n's EQ and compressor ids */
 export const groupEqId = (g: number) => `M462B.${30 + g}`;
 export const groupCompId = (g: number) => `M466.${30 + g}`;

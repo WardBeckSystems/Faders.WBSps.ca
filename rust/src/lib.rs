@@ -2,8 +2,12 @@
 //! The FADERS rack (the XTM's M470F modules): ten faders, the Penny & Giles fader of the AMS-81 with the M470A's
 //! four AUX sends and the M470C's assigns (MASTER 1 / 2, SUB 1 … 8), onto the console's buses.
 //!
-//!   channels 1 … 24  mono: an MXL flow's first channel (user, 2026-12-09: "so i think we need to make 16 mono channels
-//!                    and routers"; was 1-8 mono + ST 9-12): channel n is the placement's position n in the XTM
+//!   channels 1 … 48  mono: an MXL flow's first channel (user, 2026-12-09: "so i think we need to make 16 mono channels
+//!                    and routers"; was 1-8 mono + ST 9-12): channel n is the placement's position n in the XTM.
+//!                    25 … 48 are not placed (user, 2026-12-12: "channel 25-48 … not placed. just wild user specific
+//!                    usages"), and a channel costs nothing until something is assigned to it ("it should grow ONLY if
+//!                    there is something assigned"): its inserts are wired, their sends made and its DSP run only
+//!                    while it has a flow
 //!
 //! Each strip: the fader (−16 = OFF … +15 dB, the AMS-81's range), PAN (constant power, −3 dB at the centre; on a
 //! stereo strip the balance), CH ON, the assigns M1 (left) and M2 (right), SUB 1 … 8 (paired 1/2 … 7/8: odd the
@@ -14,9 +18,10 @@
 //! Before all that, in this order: SENSITIVITY (the input trim, −20 … +20 dB), the EQ insert and the COMPRESSOR
 //! insert, each with its own switch (`filt`, `comp`), hard-wired over MXL to the FILTERS and COMPRESSOR racks:
 //!
-//!   EQ           CH 1 … 8 → M462B.11 … M462B.18, CH 9 … 16 → M462A.11 … M462A.18, CH 17 … 24 → M462.11 … M462.18
-//!                (a bank of eight per rack, copy 11 + the strip's place in its bank)
-//!   COMPRESSOR   CH 1 … 24 → M466, M466.2 … M466.24
+//!   EQ           CH 1 … 8 → M462B.11 … M462B.18, CH 9 … 16 → M462A.11 … M462A.18, CH 17 … 24 → M462.11 … M462.18,
+//!                then again for 25 … 48 at copies .51 … .58 (.31 … .38 are the sub-groups', .41 … .48 the INTERCOM's)
+//!                (a bank of eight per rack, copy 11 / 51 + the strip's place in its bank)
+//!   COMPRESSOR   CH 1 … 24 → M466, M466.2 … M466.24; CH 25 … 48 → M466.51 … M466.74
 //!
 //! An insert switched in sends the signal so far as its own flow (wbs-faders-filt-<n>, wbs-faders-comp-<n>; the
 //! channel's width), points the module's source at it (POST /api/racks), and takes the channel on from the module's
@@ -45,11 +50,11 @@
 //!
 //! GET  /api/faders   {channels: [{ch, stereo, flow, label, sens_db, filt, comp, filt_module, comp_module,
 //!                    ins, ins_send, ins_ret, ins_label (the return's label, "" while nothing comes back), level_db, pan, on, solo, m1, m2, subs: [8], aux: [{level_db,
-//!                    pre, on}] ×4, dbfs}] ×24, groups,  buses: {master|sub|aux: {flow, dbfs}},
+//!                    pre, on}] ×4, dbfs}] ×48, groups,  buses: {master|sub|aux: {flow, dbfs}},
 //!                    outs: [{flow, label, bus: "sub"|"aux", n}] (the summing outputs made now), error}
-//! POST /api/faders   {ch: 1…24, flow?, sens_db?, filt?, comp?, ins?, level_db?, pan?, push?, pull?, on?, solo?, m1?, m2?,
+//! POST /api/faders   {ch: 1…48, flow?, sens_db?, filt?, comp?, ins?, level_db?, pan?, push?, pull?, on?, solo?, m1?, m2?,
 //!                    subs?: [bool ×8] | {"n": bool}}
-//!                    {ch: 1…24, aux: 1…4, level_db?, pre?, on?}
+//!                    {ch: 1…48, aux: 1…4, level_db?, pre?, on?}
 //! THE SUB-GROUPS (M473, the SUMMING tab; user, 2026-12-09: "this is a sub group module summing point", "busses can
 //! be however big into a sub group", "it can route to the masters and auxes"): eight summing points. M473 n takes the console's
 //! SUB n directly, inside the rack's own mix (user, 2026-12-09: "the M473 should be getting their inputs from the
@@ -90,7 +95,10 @@ use std::time::{Duration, Instant};
 use wbs_mxl::{engine, MxlFlow};
 use wbs_rackio::{lock, peaks, Reader, MAX_BLOCK, MAX_CHANNELS, RING_S};
 
-pub const STRIPS: usize = 24;
+/// the console's channels: 1 … 24 the placement's, 25 … 48 the user's own (not placed)
+pub const STRIPS: usize = 48;
+/// the channels a placement fills
+pub const PLACED: usize = 24;
 /// every channel mono (the stereo ST 9 … 12 gone, 2026-12-09); kept so a stereo strip could come back
 pub fn stereo(_k: usize) -> bool {
     false
@@ -111,11 +119,15 @@ pub fn sens_gain(db: f64) -> f64 {
     10f64.powf(db.clamp(SENS_RANGE[0], SENS_RANGE[1]) / 20.0)
 }
 /// The rack module strip `k` (0-based) is wired to for insert `which` (0 EQ, 1 COMPRESSOR). The EQ by bank of
-/// eight (user, 2026-12-10): CH 1-8 the M462Bs, 9-16 the M462As, 17-24 the M462s, copies .11 … .18.
+/// eight (user, 2026-12-10): CH 1-8 the M462Bs, 9-16 the M462As, 17-24 the M462s, copies .11 … .18; CH 25-48 the
+/// same three again at copies .51 … .58. The COMPRESSOR: CH n → M466.n, CH 25-48 → M466.51 … M466.74.
 pub fn insert_module(k: usize, which: usize) -> String {
+    let (k, hi) = (k % PLACED, k >= PLACED);
     if which == 0 {
         let model = ["M462B", "M462A", "M462"][(k / 8).min(2)];
-        format!("{model}.{}", 11 + k % 8)
+        format!("{model}.{}", if hi { 51 } else { 11 } + k % 8)
+    } else if hi {
+        format!("M466.{}", 51 + k)
     } else if k == 0 {
         "M466".to_string()
     } else {
@@ -490,7 +502,7 @@ pub fn status() -> Value {
     json!({"channels": channels, "groups": groups, "aux_masters": aux_masters, "buses": {"master": bus(0), "sub": bus(1), "aux": bus(2)}, "outs": outs, "error": r.error})
 }
 
-/// The devices the rack made (GET /api/plugins): the 24 M470F channels, the eight M473 sub-groups, then the buses:
+/// The devices the rack made (GET /api/plugins): the 48 M470F channels, the eight M473 sub-groups, then the buses:
 /// MASTER, SUB 1 … 8, AUX 1 … 4 (with its M479). Cheap: the rack under its lock.
 pub fn devices() -> Vec<wbs_plugin::Device> {
     devices_of(&lock(rack()))
@@ -686,7 +698,7 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
         save();
         return Ok(status());
     }
-    let k = d.get("ch").and_then(Value::as_u64).filter(|n| (1..=STRIPS as u64).contains(n)).ok_or("ch must be 1 … 24")? as usize - 1;
+    let k = d.get("ch").and_then(Value::as_u64).filter(|n| (1..=STRIPS as u64).contains(n)).ok_or(format!("ch must be 1 … {STRIPS}"))? as usize - 1;
     let flow = match d.get("flow") {
         None => None,
         Some(v) => {
@@ -738,6 +750,7 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
             }
         };
         let mut r = lock(rack());
+        let was: [bool; W] = std::array::from_fn(|w| Slot::Strip(k).wired(&r, w));
         let s = &mut r.strips[k];
         if let Some(f) = flow {
             if s.flow != f {
@@ -786,9 +799,12 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
         if let Some(x) = subs {
             s.subs = x;
         }
+        // wired or let go as the switch or the assignment changed: a channel given a flow takes its inserts, one left
+        // with none gives them back
+        let now: [bool; W] = std::array::from_fn(|w| Slot::Strip(k).wired(&r, w));
         drop(r);
-        for (w, on) in switched {
-            link(Slot::Strip(k), w, on);
+        for w in (0..W).filter(|&w| was[w] != now[w]) {
+            link(Slot::Strip(k), w, now[w]);
         }
     }
     save();
@@ -847,6 +863,14 @@ impl Slot {
         match self {
             Slot::Strip(k) => if w < 2 { r.strips[k].ins[w] } else { r.strips[k].point },
             Slot::Group(g) => if w < 2 { r.groups[g].ins[w] } else { r.groups[g].point },
+        }
+    }
+    /// wired now: switched in, and (a channel) something assigned to it; a channel with no flow keeps its switches but
+    /// holds no send, no module and no return (user, 2026-12-12: "it should grow ONLY if there is something assigned")
+    fn wired(self, r: &Rack, w: usize) -> bool {
+        self.on(r, w) && match self {
+            Slot::Strip(k) => !r.strips[k].flow.is_empty(),
+            Slot::Group(_) => true,
         }
     }
     /// its place in Rack::sends (and the worker's rets / 2)
@@ -1084,7 +1108,7 @@ fn worker() {
                 (0..(STRIPS + GROUPS) * W)
                     .map(|i| {
                         let at = Slot::of(i / W);
-                        if at.on(&r, i % W) { at.ret(i % W) } else { String::new() }
+                        if at.wired(&r, i % W) { at.ret(i % W) } else { String::new() }
                     })
                     .collect()
             };
@@ -1202,6 +1226,12 @@ fn worker() {
             for (k, blk) in blocks.iter().take(STRIPS).enumerate() {
                 let s = &mut strips[k];
                 let t = s.coefs_with(any_solo);
+                if blk.is_empty() {
+                    // nothing assigned (or nothing coming): no DSP, the gains at their targets for when it does
+                    s.g = t;
+                    s.peak.clear();
+                    continue;
+                }
                 // ramp every coefficient towards its target
                 let mut c = vec![[0.0; NC]; n];
                 let mut x = s.g;
@@ -1456,7 +1486,7 @@ pub fn start() {
         std::thread::sleep(Duration::from_secs(2));
         let on: Vec<(Slot, usize)> = {
             let r = lock(rack());
-            (0..STRIPS).map(Slot::Strip).chain((0..GROUPS).map(Slot::Group)).flat_map(|at| (0..W).map(move |w| (at, w))).filter(|&(at, w)| at.on(&r, w)).collect()
+            (0..STRIPS).map(Slot::Strip).chain((0..GROUPS).map(Slot::Group)).flat_map(|at| (0..W).map(move |w| (at, w))).filter(|&(at, w)| at.wired(&r, w)).collect()
         };
         for (at, w) in on {
             link(at, w, true);
@@ -1653,6 +1683,13 @@ mod tests {
         assert_eq!(insert_module(0, 1), "M466");
         assert_eq!(insert_module(3, 1), "M466.4");
         assert_eq!(insert_module(9, 1), "M466.10");
+        assert_eq!(insert_module(24, 0), "M462B.51", "CH 25");
+        assert_eq!(insert_module(47, 0), "M462.58", "CH 48");
+        assert_eq!(insert_module(24, 1), "M466.51", "CH 25");
+        assert_eq!(insert_module(47, 1), "M466.74", "CH 48");
+        // clear of the sub-groups' (.31 … .38) and the INTERCOM's (.41 … .48)
+        let n = |id: String| id.rsplit_once('.').map(|(_, n)| n.parse::<usize>().unwrap()).unwrap_or(1);
+        assert!((0..STRIPS).flat_map(|k| [insert_module(k, 0), insert_module(k, 1)]).all(|id| !(31..=48).contains(&n(id))));
         assert_eq!(rack_out("M406B.2"), "wbs-rack-m406b-2");
         assert_eq!(send_flow(0, 0), "wbs-faders-filt-1");
         assert_eq!(send_flow(9, 1), "wbs-faders-comp-10");

@@ -1,6 +1,6 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * The CONSOLE: 24 M470F fader modules (M470F.ts) in three racks of eight, each with two pages, FADER and
+ * The CONSOLE: 48 M470F fader modules (M470F.ts) in six racks of eight (25-48 not placed, the user's own), each with two pages, FADER and
  * ROUTE; each FADERS rack ends with a CHANNELS module (Channels.WBSps.ca) to bank the console. faders.ts is the TAP client
  * (Faders.WBSps.ca/rust → /api/faders). Without the TAP: dim.
  */
@@ -11,7 +11,7 @@ import { racks } from '../../src/audio/engine/racks';
 import { shownFrames, isShown, onShown } from '../../src/modules/visible-loop';
 import { faders, CHANNELS, SUBS, faderDb, FADER_OFF } from './faders';
 
-import { m470fHtml, auxRot, sensRot, names, levelOf, pgPos, depthOf, panOf, pushOf, pullOf, tapeStack, setTapeStack, stackSource } from './M470F';
+import { m470fHtml, auxRot, sensRot, names, levelOf, pgPos, depthOf, panOf, pushOf, pullOf, placed, placedLive, tapeStack, setTapeStack, stackSource } from './M470F';
 import { placement, placementLive, onPlacement, type PlaceLink } from '../../src/modules/venue/current';
 import { onState } from '../../src/state/statebase';
 import { installPgDefs } from '../../src/modules/pg-fader';
@@ -132,14 +132,14 @@ export class FadersView {
     const aux = /^aux(\d)$/.exec(k);
     if (k === 'lvl') {
       faders.set({ ch: n, level_db: v });
-      placement()?.setLevel(n, v <= FADER_OFF ? -60 : v);
+      placed(n)?.setLevel(n, v <= FADER_OFF ? -60 : v);
     }
     else if (k === 'pan' || k === 'push') {
       faders.set({ ch: n, [k]: v });
       // the placement's position n moves with them (x, its depth)
-      const p = placement();
+      const p = placed(n);
       if (p) { const [x, y] = p.xy(n); p.setXY(n, k === 'pan' ? v : x, k === 'push' ? depthOf(v)! : y); }
-    } else if (k === 'pull') { faders.set({ ch: n, pull: v }); placementLive()?.setZ?.(n, -v); }
+    } else if (k === 'pull') { faders.set({ ch: n, pull: v }); placedLive(n)?.setZ?.(n, -v); }
     else if (aux) faders.set({ ch: n, aux: +aux[1], level_db: v });
     else if (k === 'sens') faders.set({ ch: n, sens_db: v });
   }

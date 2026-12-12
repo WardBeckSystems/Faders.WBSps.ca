@@ -22,31 +22,34 @@ import { maskingTape, tapeStore } from '../../src/modules/masking-tape';
 import { micTape } from './mic-panel';
 import { rxScrew, rxSlotOpen, rxScrewClick } from '../../src/modules/insert-rack';
 import { placement, placementLive } from '../../src/modules/venue/current';
-import { faders, OWN, FADER_OFF, faderPos, AUX_OFF, AUX_MAX, type FaderCh, type InsKind, SUBS, SENS_MIN, SENS_MAX } from './faders';
+import { faders, OWN, PLACED, FADER_OFF, faderPos, AUX_OFF, AUX_MAX, type FaderCh, type InsKind, SUBS, SENS_MIN, SENS_MAX } from './faders';
 
+/** the placement, if channel n is one of its (25 … 48 are the user's own, never placed: user, 2026-12-12) */
+export const placedLive = (n: number) => (n <= PLACED ? placementLive() : null);
+export const placed = (n: number) => (n <= PLACED ? placement() : null);
 /** Channel n's level as the fader shows it: the placement's position n (−60 off … +10, the fader's top 0), else the
  *  channel's own (user, 2026-12-09: "these channels should reflect the placement names", "and the levels") */
 export function levelOf(c: FaderCh): number {
-  const p = placementLive();
+  const p = placedLive(c.ch);
   if (!p) return c.level_db;
   const v = p.level(c.ch);
   return v <= -60 ? FADER_OFF : Math.min(0, v);
 }
 /** PAN and PUSH as the placement's position n stands (x; its depth closer … away as −1 … +1), else the channel's own */
 export function panOf(c: FaderCh): number {
-  const p = placementLive();
+  const p = placedLive(c.ch);
   return p ? Math.max(-1, Math.min(1, p.xy(c.ch)[0])) : c.pan;
 }
 /** PICK as the placement's position n stands (its height, the 3D STAGE), else the channel's own */
 export function pullOf(c: FaderCh): number {
-  const p = placementLive();
+  const p = placedLive(c.ch);
   // the knob turned past half way brings it down (user, 2026-12-09: "when past 50 % pull it should then start coming
   // downwards instead of upwards"): the knob is the height turned over, left of centre up, right of it down
   return p?.z ? -p.z(c.ch) : c.pull ?? 0;
 }
 
 export function pushOf(c: FaderCh): number {
-  const p = placementLive();
+  const p = placedLive(c.ch);
   if (!p) return c.push ?? 0;
   const [far, near] = p.depth, y = p.xy(c.ch)[1];
   return Math.max(-1, Math.min(1, 1 - (2 * (y - far)) / (near - far)));
@@ -62,7 +65,7 @@ const knob = (c: FaderCh, k: string, v: number, min: number, max: number, rot: n
     <span class="mf-lbl">${label}</span></div>`;
 
 /** Channel n's name: the placement's position n, else CH n */
-export const chName = (n: number): string => placement()?.name(n) || `CH ${n}`;
+export const chName = (n: number): string => placed(n)?.name(n) || `CH ${n}`;
 
 export const esc = (v: unknown): string => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 export const pgPos = faderPos;

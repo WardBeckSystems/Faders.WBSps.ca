@@ -39,8 +39,12 @@ export interface InsReturn { flow: string; label: string; inputs: string[]; chan
 export type InsKind = 'ch' | 'sg';
 export interface Faders { channels: FaderCh[]; groups: Group[]; aux_masters: AuxMaster[]; buses: { master: Bus; sub: Bus; aux: Bus }; error: string }
 
-// 24 channels, three racks of eight (user, 2026-12-10: "I would like there to be 24 faders. 3 racks of 8")
-export const CHANNELS = 24;
+// 48 channels, six racks of eight (user, 2026-12-10: "I would like there to be 24 faders. 3 racks of 8"; 2026-12-12:
+// "add channel 25-48 and their routers and channels accordingly. These are not placed. just wild user specific usages").
+// A channel costs the TAP nothing until something is assigned to it.
+export const CHANNELS = 48;
+/** the channels a placement fills (25 … 48 are the user's own) */
+export const PLACED = 24;
 export const GROUPS = 8;
 /** SUB 1-8 (user, 2026-12-06: "make 8 subs please") */
 export const SUBS = 8;
@@ -50,9 +54,13 @@ export const SENS_MIN = -20, SENS_MAX = 20;
  *  CH n → M404.n then M466.n (M404 / M466 for CH 1) */
 const nth = (m: string, k: number) => (k === 1 ? m : `${m}.${k}`);
 /** CH n's EQ, between the router and the fader (user, 2026-12-10): M462B.11 … .18 for CH 1-8, M462A.11 … .18 for 9-16,
- *  M462.11 … .18 for 17-24 (the TAP's insert_module; console-inserts.ts draws them) */
-export const filtId = (ch: number) => `${['M462B', 'M462A', 'M462'][Math.floor((ch - 1) / 8)]}.${11 + ((ch - 1) % 8)}`;
-export const compId = (ch: number) => nth('M466', ch);
+ *  M462.11 … .18 for 17-24, then the same at .51 … .58 for 25-48 (the TAP's insert_module; console-inserts.ts draws them) */
+export const filtId = (ch: number) => {
+  const k = (ch - 1) % PLACED;
+  return `${['M462B', 'M462A', 'M462'][Math.floor(k / 8)]}.${(ch > PLACED ? 51 : 11) + (k % 8)}`;
+};
+/** CH n's COMPRESSOR: M466, M466.2 … .24, then M466.51 … .74 for 25-48 (.31 … .48 are the sub-groups' and INTERCOM's) */
+export const compId = (ch: number) => (ch > PLACED ? `M466.${50 + ch - PLACED}` : nth('M466', ch));
 export const FADER_OFF = -80, FADER_MAX = 0, AUX_OFF = -60, AUX_MAX = 10;
 /**
  * The P&G fader's taper (user, 2026-12-07: "0 at the top", the photograph of the console's fader): 0 at the top, then
