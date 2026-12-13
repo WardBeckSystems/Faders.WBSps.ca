@@ -152,7 +152,8 @@ export class SummingView {
     this.el.addEventListener('dblclick', (e) => {
       const r = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-mf]');
       if (!r) return;
-      r.value = r.dataset.mf!.startsWith('aux') ? '-60' : r.dataset.mf!.startsWith('am') ? '0' : '1';
+      // An AUX send: off, or unity (0 dB) on CTRL + click (src/modules/ctrl-reset.ts).
+      r.value = r.dataset.mf!.startsWith('aux') ? ((e as MouseEvent & { unity?: boolean }).unity ? '0' : '-60') : r.dataset.mf!.startsWith('am') ? '0' : '1';
       this.send(r, true);
     });
     this.el.addEventListener('click', (e) => {

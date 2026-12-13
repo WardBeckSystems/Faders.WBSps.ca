@@ -76,7 +76,8 @@ export class FadersView {
     this.el.addEventListener('dblclick', (e) => {
       const r = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-mf]');
       if (!r) return;
-      r.value = r.dataset.mf!.startsWith('aux') ? '-60' : r.dataset.mf === 'lvl' ? '1' : '0'; // PAN, PUSH, PICK to the centre.
+      // PAN, PUSH, PICK to the centre. An AUX send: off, or unity (0 dB) on CTRL + click (src/modules/ctrl-reset.ts).
+      r.value = r.dataset.mf!.startsWith('aux') ? ((e as MouseEvent & { unity?: boolean }).unity ? '0' : '-60') : r.dataset.mf === 'lvl' ? '1' : '0';
       this.send(r, true);
     });
     this.el.addEventListener('click', (e) => {
