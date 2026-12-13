@@ -124,7 +124,9 @@
 .sg-bars .mf-bar { width: 5px; flex: 0 1 5px; min-width: 2px; }
 /* the faders and their routing both showing (APK, quadrants): no ROUTE / FADER page key (user, 2026-12-09: "the faders
    and the routers are visible at the same time, the route and fader buttons should hide") */
-html:has(#fadersStage:not([style*="display: none"])):has(#fadersRouteStage:not([style*="display: none"])) .mf-turn:not(.mf-eq) { visibility: hidden; }
+/* the class is put on <html> by the XTM (src/app/lower-unit-switcher.ts markBothFaders): a :has() on <html> here made the
+   whole page restyle on each change of a style attribute (XTM.WBSps.ca#76) */
+html.xtm-faders-both .mf-turn:not(.mf-eq) { visibility: hidden; }
 /* PAN · PUSH · LIFT in a row under CH ON (M470F.ts mf-knobs3) */
 .mf-pan-row:has(.mf-knobs3) { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .mf-pan-row:has(.mf-knobs3) > .wr-chon { justify-self: auto; }
