@@ -35,108 +35,66 @@
         },
         "flow": {
           "description": "The MXL flow of the channel (\"\" for none). It cannot be an output of the rack.",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "level_db": {
           "description": "The fader, dB (−80 = OFF … 0).",
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": "number",
           "format": "double"
         },
         "pan": {
           "description": "PAN: −1 left … +1 right.",
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": "number",
           "format": "double"
         },
         "push": {
           "description": "PUSH, the depth: −1 closer … +1 away.",
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": "number",
           "format": "double"
         },
         "pull": {
           "description": "PICK, the height (the key is still `pull`): −1 down … +1 up.",
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": "number",
           "format": "double"
         },
         "sens_db": {
           "description": "The SENSITIVITY trim, dB (−20 … +20).",
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": "number",
           "format": "double"
         },
         "filt": {
           "description": "The EQ insert in or out.",
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         },
         "comp": {
           "description": "The COMPRESSOR insert in or out.",
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         },
         "ins": {
           "description": "The INSERT point in or out.",
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         },
         "on": {
           "description": "CH ON.",
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         },
         "solo": {
           "description": "SOLO in place.",
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         },
         "m1": {
           "description": "The assign to MASTER 1 (left).",
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         },
         "m2": {
           "description": "The assign to MASTER 2 (right).",
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         },
         "subs": {
           "description": "The SUB assigns.",
-          "anyOf": [
+          "allOf": [
             {
               "$ref": "#/definitions/SubsSet"
-            },
-            {
-              "type": "null"
             }
           ]
         }
@@ -183,25 +141,16 @@
         },
         "level_db": {
           "description": "The send level, dB (−60 = OFF … +10).",
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": "number",
           "format": "double"
         },
         "pre": {
           "description": "PRE: before the fader.",
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         },
         "on": {
           "description": "The ON key of the send.",
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         }
       }
     },
@@ -220,57 +169,33 @@
         },
         "flow": {
           "description": "The flow added beside the SUB bus (\"\" for none). It cannot be an output of the rack.",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "level_db": {
           "description": "The LEVEL, dB (−80 = OFF … 0).",
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": "number",
           "format": "double"
         },
         "on": {
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         },
         "m1": {
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         },
         "m2": {
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         },
         "filt": {
           "description": "The EQ insert in or out.",
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         },
         "comp": {
           "description": "The COMPRESSOR insert in or out.",
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         },
         "ins": {
           "description": "The INSERT point in or out.",
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         }
       }
     },
@@ -296,25 +221,16 @@
         },
         "level_db": {
           "description": "The send level, dB (−60 = OFF … +10).",
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": "number",
           "format": "double"
         },
         "pre": {
           "description": "PRE: before the fader.",
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         },
         "on": {
           "description": "The ON key of the send.",
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         }
       }
     },
@@ -333,17 +249,11 @@
         },
         "level_db": {
           "description": "The level, dB (−60 = OFF … +10).",
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": "number",
           "format": "double"
         },
         "on": {
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         }
       }
     }

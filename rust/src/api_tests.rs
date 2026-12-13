@@ -160,7 +160,9 @@ fn parse_is_loose_and_errors() {
 #[test]
 fn post_schema_is_current() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("schema/faders-post.schema.json");
-    let now = serde_json::to_string_pretty(&schemars::schema_for!(body::FadersPost)).unwrap() + "\n";
+    // A key not sent is no change, and null is not a value: an Option is its type alone, not [T, null].
+    let gen = schemars::gen::SchemaSettings::draft07().with(|s| s.option_add_null_type = false).into_generator();
+    let now = serde_json::to_string_pretty(&gen.into_root_schema_for::<body::FadersPost>()).unwrap() + "\n";
     if std::env::var("WBS_SCHEMA_BLESS").is_ok_and(|v| v == "1") {
         std::fs::write(&path, &now).unwrap();
         return;
