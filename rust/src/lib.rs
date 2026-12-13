@@ -12,6 +12,8 @@
 //! - worker.rs: the thread that reads the inputs, mixes them and writes the buses.
 //! - store.rs: the settings in faders.json.
 //! - plugin.rs: the plugin that connects the crate to the Tap host (the route, the signal path, the parameters).
+//! - types.rs: the typed GET /api/faders reply. Its JSON Schema is schema/faders.schema.json; the XTM makes the
+//!   TypeScript types of the face from it (XTM.WBSps.ca#22).
 //!
 //! ## The channels
 //!
@@ -124,7 +126,10 @@ mod mix;
 mod names;
 mod plugin;
 mod store;
+pub mod types;
 mod worker;
+#[cfg(test)]
+mod api_tests;
 pub use mix::{apply, aux_gain, fader_gain, fold, pan_law, send_live, sens_gain};
 pub use names::{after_inserts, group_ins_ret_flow, group_ins_send_flow, group_insert_module, group_send_flow, ins_ret_flow, ins_send_flow, insert_feed, insert_module, rack_out, send_flow};
 pub use plugin::plug;
@@ -423,7 +428,16 @@ struct Rack {
 /// Gives the state of the rack. Why: one state for the API and the worker thread.
 fn rack() -> &'static Mutex<Rack> {
     static S: OnceLock<Mutex<Rack>> = OnceLock::new();
-    S.get_or_init(|| Mutex::new(Rack { aux_masters: [AUX_MASTER0; 4], aux_g: [1.0; 4], strips: (0..STRIPS).map(|_| Strip::new()).collect(), groups: (0..GROUPS).map(|_| Group::new()).collect(), bus_peak: Default::default(), outs: Default::default(), dyn_outs: Default::default(), sends: (0..STRIPS + GROUPS).map(|_| Default::default()).collect(), error: String::new() }))
+    S.get_or_init(|| Mutex::new(Rack::new()))
+}
+
+impl Rack {
+    /// Makes a rack with the defaults: 48 new strips, eight new sub-groups, the AUX masters at 0 dB, no flows.
+    ///
+    /// Why: `rack` starts with it, and the tests of the reply build their own rack with it.
+    fn new() -> Rack {
+        Rack { aux_masters: [AUX_MASTER0; 4], aux_g: [1.0; 4], strips: (0..STRIPS).map(|_| Strip::new()).collect(), groups: (0..GROUPS).map(|_| Group::new()).collect(), bus_peak: Default::default(), outs: Default::default(), dyn_outs: Default::default(), sends: (0..STRIPS + GROUPS).map(|_| Default::default()).collect(), error: String::new() }
+    }
 }
 
 /// Which INTERCOM talk flows (wbs-coms-aux1 … 4) the worker reads now. Why: the signal path of the AUX lists only the
@@ -443,8 +457,13 @@ fn db(v: &[f32]) -> Vec<f64> {
 ///
 /// Why: the face polls it, and the signal path and the parameters read it.
 pub fn status() -> Value {
-    let r = lock(rack());
-    let channels: Vec<Value> = r
+    serde_json::to_value(reply(&lock(rack()))).unwrap_or_default()
+}
+
+/// Gives the typed reply of rack `r` (types.rs). Why: `status` serves it as JSON, and the tests check its JSON.
+fn reply(r: &Rack) -> types::Faders {
+    let aux = |a: &[Aux; 4]| a.iter().map(|a| types::Aux { level_db: a.level_db, pre: a.pre, on: a.on }).collect::<Vec<_>>();
+    let channels = r
         .strips
         .iter()
         .enumerate()
@@ -452,37 +471,41 @@ pub fn status() -> Value {
             let w = if stereo(k) { 2 } else { 1 };
             let mut d = db(&s.peak);
             d.resize(w, -120.0);
-            json!({"ch": k + 1, "stereo": stereo(k), "flow": s.flow, "label": s.label, "sens_db": s.sens_db, "filt": s.ins[0], "comp": s.ins[1],
-                "filt_module": insert_module(k, 0), "comp_module": insert_module(k, 1), "ins": s.point, "ins_send": ins_send_flow(k), "ins_ret": ins_ret_flow(k), "ins_label": s.ins_label, "level_db": s.level_db, "pan": s.pan, "push": s.push, "pull": s.pull, "on": s.on, "solo": s.solo,
-                "m1": s.m1, "m2": s.m2, "subs": s.subs, "aux": s.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>(),
-                "dbfs": d})
+            types::FaderCh {
+                ch: k + 1, stereo: stereo(k), flow: s.flow.clone(), label: s.label.clone(), sens_db: s.sens_db, filt: s.ins[0], comp: s.ins[1],
+                filt_module: insert_module(k, 0), comp_module: insert_module(k, 1), ins: s.point, ins_send: ins_send_flow(k), ins_ret: ins_ret_flow(k), ins_label: s.ins_label.clone(),
+                level_db: s.level_db, pan: s.pan, push: s.push, pull: s.pull, on: s.on, solo: s.solo, m1: s.m1, m2: s.m2, subs: s.subs.to_vec(), aux: aux(&s.aux), dbfs: d,
+            }
         })
         .collect();
     let bus = |i: usize| {
         let mut d = db(&r.bus_peak[i]);
         d.resize(OUTS[i].2, -120.0);
-        json!({"flow": OUTS[i].0, "dbfs": d})
+        types::Bus { flow: OUTS[i].0.to_string(), dbfs: d }
     };
-    let outs: Vec<Value> = (0..DYN)
+    let outs = (0..DYN)
         .filter(|j| r.dyn_outs[*j].is_some())
         .map(|j| {
             let (flow, label) = dyn_out(j);
-            json!({"flow": flow, "label": label, "bus": if j < SUBS { "sub" } else { "aux" }, "n": if j < SUBS { j + 1 } else { j - SUBS + 1 }})
+            types::SumOut { flow, label, bus: if j < SUBS { types::OutBus::Sub } else { types::OutBus::Aux }, n: if j < SUBS { j + 1 } else { j - SUBS + 1 } }
         })
         .collect();
-    let groups: Vec<Value> = r
+    let groups = r
         .groups
         .iter()
         .enumerate()
         .map(|(k, g)| {
             let mut d = db(&g.peak);
             d.resize(if g.flow.is_empty() { 1 } else { g.channels.max(1) }, -120.0);
-            json!({"group": k + 1, "sub": k + 1, "flow": g.flow, "label": if g.flow.is_empty() { format!("SUB {}", k + 1) } else { g.label.clone() }, "channels": if g.flow.is_empty() { 1 } else { g.channels }, "filt": g.ins[0], "comp": g.ins[1], "filt_module": group_insert_module(k, 0), "comp_module": group_insert_module(k, 1), "ins": g.point, "ins_send": group_ins_send_flow(k), "ins_ret": group_ins_ret_flow(k), "ins_label": g.ins_label, "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
-                "aux": g.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>(), "dbfs": d})
+            types::Group {
+                group: k + 1, sub: k + 1, flow: g.flow.clone(), label: if g.flow.is_empty() { format!("SUB {}", k + 1) } else { g.label.clone() }, channels: if g.flow.is_empty() { 1 } else { g.channels },
+                filt: g.ins[0], comp: g.ins[1], filt_module: group_insert_module(k, 0), comp_module: group_insert_module(k, 1), ins: g.point, ins_send: group_ins_send_flow(k), ins_ret: group_ins_ret_flow(k), ins_label: g.ins_label.clone(),
+                level_db: g.level_db, on: g.on, m1: g.m1, m2: g.m2, aux: aux(&g.aux), dbfs: d,
+            }
         })
         .collect();
-    let aux_masters: Vec<Value> = r.aux_masters.iter().zip(&TALK).map(|(a, t)| json!({"level_db": a.level_db, "on": a.on, "talk": t.load(Ordering::Relaxed)})).collect();
-    json!({"channels": channels, "groups": groups, "aux_masters": aux_masters, "buses": {"master": bus(0), "sub": bus(1), "aux": bus(2)}, "outs": outs, "error": r.error})
+    let aux_masters = r.aux_masters.iter().zip(&TALK).map(|(a, t)| types::AuxMaster { level_db: a.level_db, on: a.on, talk: t.load(Ordering::Relaxed) }).collect();
+    types::Faders { channels, groups, aux_masters, buses: types::Buses { master: bus(0), sub: bus(1), aux: bus(2) }, outs, error: r.error.clone() }
 }
 
 /// Gives the devices of the rack (GET /api/plugins): the 48 M470F channels, the eight M473 sub-groups, then the

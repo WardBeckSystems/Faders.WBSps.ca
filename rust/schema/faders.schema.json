@@ -1,0 +1,443 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Faders",
+  "description": "The GET /api/faders reply.",
+  "type": "object",
+  "required": [
+    "aux_masters",
+    "buses",
+    "channels",
+    "error",
+    "groups",
+    "outs"
+  ],
+  "properties": {
+    "channels": {
+      "description": "The 48 M470F channels.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/FaderCh"
+      }
+    },
+    "groups": {
+      "description": "The eight M473 sub-groups.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Group"
+      }
+    },
+    "aux_masters": {
+      "description": "The four AUX masters (M479).",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/AuxMaster"
+      }
+    },
+    "buses": {
+      "$ref": "#/definitions/Buses"
+    },
+    "outs": {
+      "description": "The summing outputs now.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/SumOut"
+      }
+    },
+    "error": {
+      "type": "string"
+    }
+  },
+  "definitions": {
+    "FaderCh": {
+      "description": "One M470F channel.",
+      "type": "object",
+      "required": [
+        "aux",
+        "ch",
+        "comp",
+        "comp_module",
+        "dbfs",
+        "filt",
+        "filt_module",
+        "flow",
+        "ins",
+        "ins_label",
+        "ins_ret",
+        "ins_send",
+        "label",
+        "level_db",
+        "m1",
+        "m2",
+        "on",
+        "pan",
+        "pull",
+        "push",
+        "sens_db",
+        "solo",
+        "stereo",
+        "subs"
+      ],
+      "properties": {
+        "ch": {
+          "description": "The channel number, 1 … 48.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "stereo": {
+          "type": "boolean"
+        },
+        "flow": {
+          "description": "The MXL flow of the channel (\"\" for none).",
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "sens_db": {
+          "description": "The SENSITIVITY trim of the input, dB (−20 … +20).",
+          "type": "number",
+          "format": "double"
+        },
+        "filt": {
+          "description": "The EQ insert is in.",
+          "type": "boolean"
+        },
+        "comp": {
+          "description": "The COMPRESSOR insert is in.",
+          "type": "boolean"
+        },
+        "filt_module": {
+          "description": "The EQ module of the channel (M462B.11 …).",
+          "type": "string"
+        },
+        "comp_module": {
+          "description": "The COMPRESSOR module of the channel (M466 …).",
+          "type": "string"
+        },
+        "ins": {
+          "description": "The INSERT point is in (after the COMPRESSOR, before the fader).",
+          "type": "boolean"
+        },
+        "ins_send": {
+          "description": "The flow of the INSERT send.",
+          "type": "string"
+        },
+        "ins_ret": {
+          "description": "The ROUTER return of the INSERT point (INS CH n).",
+          "type": "string"
+        },
+        "ins_label": {
+          "description": "What comes back on the INSERT return (\"\" for nothing).",
+          "type": "string"
+        },
+        "level_db": {
+          "description": "The fader, dB (−80 = OFF … 0).",
+          "type": "number",
+          "format": "double"
+        },
+        "pan": {
+          "description": "PAN: −1 left … +1 right.",
+          "type": "number",
+          "format": "double"
+        },
+        "push": {
+          "description": "PUSH, the depth: −1 closer … +1 away.",
+          "type": "number",
+          "format": "double"
+        },
+        "pull": {
+          "description": "PICK, the height (the field is still `pull`): −1 down … +1 up.",
+          "type": "number",
+          "format": "double"
+        },
+        "on": {
+          "description": "CH ON.",
+          "type": "boolean"
+        },
+        "solo": {
+          "description": "SOLO in place.",
+          "type": "boolean"
+        },
+        "m1": {
+          "description": "The assign to MASTER 1 (left).",
+          "type": "boolean"
+        },
+        "m2": {
+          "description": "The assign to MASTER 2 (right).",
+          "type": "boolean"
+        },
+        "subs": {
+          "description": "SUB 1 … 8.",
+          "type": "array",
+          "items": {
+            "type": "boolean"
+          }
+        },
+        "aux": {
+          "description": "AUX 1 … 4.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Aux"
+          }
+        },
+        "dbfs": {
+          "description": "The peak of each channel of the strip, dBFS (−120 for silence).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      }
+    },
+    "Aux": {
+      "description": "One AUX send of a strip or a sub-group.",
+      "type": "object",
+      "required": [
+        "level_db",
+        "on",
+        "pre"
+      ],
+      "properties": {
+        "level_db": {
+          "description": "The send level, dB (−60 = OFF … +10).",
+          "type": "number",
+          "format": "double"
+        },
+        "pre": {
+          "description": "PRE: before the fader (still × CH ON).",
+          "type": "boolean"
+        },
+        "on": {
+          "description": "The ON key of the send (off = silent).",
+          "type": "boolean"
+        }
+      }
+    },
+    "Group": {
+      "description": "One M473 sub-group: a flow of any width, its level and ON onto M1 / M2 (folded to stereo) and the four AUX.",
+      "type": "object",
+      "required": [
+        "aux",
+        "channels",
+        "comp",
+        "comp_module",
+        "dbfs",
+        "filt",
+        "filt_module",
+        "flow",
+        "group",
+        "ins",
+        "ins_label",
+        "ins_ret",
+        "ins_send",
+        "label",
+        "level_db",
+        "m1",
+        "m2",
+        "on",
+        "sub"
+      ],
+      "properties": {
+        "group": {
+          "description": "The sub-group number, 1 … 8.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "sub": {
+          "description": "The SUB bus that the sub-group takes (the same number).",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "flow": {
+          "description": "The flow added beside the SUB bus (\"\" for none).",
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "channels": {
+          "description": "The number of channels of the flow (1 without a flow).",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "filt": {
+          "description": "The EQ insert is in (M462B.31 …).",
+          "type": "boolean"
+        },
+        "comp": {
+          "description": "The COMPRESSOR insert is in (M466.31 …).",
+          "type": "boolean"
+        },
+        "filt_module": {
+          "type": "string"
+        },
+        "comp_module": {
+          "type": "string"
+        },
+        "ins": {
+          "description": "The INSERT point is in.",
+          "type": "boolean"
+        },
+        "ins_send": {
+          "type": "string"
+        },
+        "ins_ret": {
+          "description": "The ROUTER return of the INSERT point (INS SG n).",
+          "type": "string"
+        },
+        "ins_label": {
+          "description": "What comes back on the INSERT return (\"\" for nothing).",
+          "type": "string"
+        },
+        "level_db": {
+          "description": "The LEVEL, dB.",
+          "type": "number",
+          "format": "double"
+        },
+        "on": {
+          "type": "boolean"
+        },
+        "m1": {
+          "type": "boolean"
+        },
+        "m2": {
+          "type": "boolean"
+        },
+        "aux": {
+          "description": "AUX 1 … 4.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Aux"
+          }
+        },
+        "dbfs": {
+          "description": "The peak of each channel, dBFS.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      }
+    },
+    "AuxMaster": {
+      "description": "An AUX master (M479).",
+      "type": "object",
+      "required": [
+        "level_db",
+        "on",
+        "talk"
+      ],
+      "properties": {
+        "level_db": {
+          "description": "The level, dB (−60 = OFF … +10).",
+          "type": "number",
+          "format": "double"
+        },
+        "on": {
+          "type": "boolean"
+        },
+        "talk": {
+          "description": "The INTERCOM talk into this AUX (wbs-coms-aux<n>) is read now.",
+          "type": "boolean"
+        }
+      }
+    },
+    "Buses": {
+      "description": "The three transmitters of the rack.",
+      "type": "object",
+      "required": [
+        "aux",
+        "master",
+        "sub"
+      ],
+      "properties": {
+        "master": {
+          "description": "wbs-faders-master, 2 channels.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Bus"
+            }
+          ]
+        },
+        "sub": {
+          "description": "wbs-faders-sub, 8 channels.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Bus"
+            }
+          ]
+        },
+        "aux": {
+          "description": "wbs-faders-aux, 4 channels.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Bus"
+            }
+          ]
+        }
+      }
+    },
+    "Bus": {
+      "description": "One transmitter of the rack and its levels.",
+      "type": "object",
+      "required": [
+        "dbfs",
+        "flow"
+      ],
+      "properties": {
+        "flow": {
+          "type": "string"
+        },
+        "dbfs": {
+          "description": "The peak of each channel, dBFS.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      }
+    },
+    "SumOut": {
+      "description": "A summing output that the rack made on demand (wbs-faders-s<n>, wbs-faders-a<n>).",
+      "type": "object",
+      "required": [
+        "bus",
+        "flow",
+        "label",
+        "n"
+      ],
+      "properties": {
+        "flow": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "bus": {
+          "$ref": "#/definitions/OutBus"
+        },
+        "n": {
+          "description": "SUB n or AUX n.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        }
+      }
+    },
+    "OutBus": {
+      "description": "The bus of a summing output.",
+      "type": "string",
+      "enum": [
+        "sub",
+        "aux"
+      ]
+    }
+  }
+}
