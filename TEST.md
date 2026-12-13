@@ -15,9 +15,11 @@ The command uses [test/module-test.json](test/module-test.json). It checks these
 |---|---|
 | Links | Each link in the Markdown and HTML files of this repo goes to a file that git tracks, and each `#anchor` goes to a heading |
 | `cargo test -p wbs-faders` | The devices list. The pan law, the fader limits, the SUB pairs, the AUX sends before and after the fader, SOLO in place. The fold to stereo and the sub-groups. The insert modules and the send names of each strip and group, and the INSERT points. The loads of older `faders.json` files. The summing outputs. Each parameter reads a value and its write body is valid. |
+| Golden files (part of `cargo test -p wbs-faders`) | The mix (SENSITIVITY, the coefficients, the fold, the sum onto the buses) of six fixed settings: a strip panned left, centre and right; a strip on SUB 1-2; AUX PRE and POST; a sub-group fed 5.1. An impulse and a 1 kHz staircase (−60 … 0 dBFS) go in; the first samples, the third-octave bands, the energy, the tail and the level of each step are compared with `rust/tests/golden/` (samples ±1e-4, levels ±0.1 dB). After a meant change of the sound: `WBS_GOLDEN_BLESS=1 cargo test -p wbs-faders --test golden`, then commit the files. |
 | The XTM, headless, on CONSOLE → FADERS | Min. 9 modules (a bank: 8 channels + M470B) with the models M470F and M470B. No part goes out of its module. No script error. |
 | The XTM, headless, on CONSOLE → FADER ROUTE | Min. 9 modules with the models M470R and M470B |
 | The XTM, headless, on CONSOLE → SUMMING | Min. 9 modules with the models M473 and M479 |
+| The XTM, headless, with `--golden` | Each view above, with the Tap blocked in the page: the model, the number of keys, the lit keys and the dot-matrix text of each module, compared with `test/golden/<view>.json`. After a meant change of the face: `node tools/module-test.mjs Faders.WBSps.ca --no-rust --no-api --bless`, then commit the files. |
 | `GET /api/faders` (only when the Tap answers on :8467) | A 200 JSON reply with the keys `channels`, `groups`, `aux_masters`, `buses` |
 
 Exit 0: each check passed or was skipped. A failure shows the reason below the summary table. The screenshot is in

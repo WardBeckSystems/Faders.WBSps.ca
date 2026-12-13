@@ -115,6 +115,9 @@ path, and the API card of the XTM names it.
 | `web/faders.ts` | The state of the face: the poll of `GET /api/faders`, the INSERT returns of the router, and the `POST`s |
 | `web/faders.css` | The styles of the face |
 | `test/module-test.json` | The checks for `tools/module-test.mjs` (see [TEST.md](TEST.md)) |
+| `test/golden/` | The snapshots of the face for `tools/module-test.mjs --golden` (one file per view) |
+| `rust/tests/golden.rs` | The golden-file test of the sound (see [TEST.md](TEST.md)) |
+| `rust/tests/golden/` | The stored responses of `golden.rs` (one file per case) |
 
 The XTM mounts `web/` as `Faders.WBSps.ca/`, and the Tap mounts the repo as `modules/Faders.WBSps.ca/`. The face
 imports other modules only through the XTM shell: `src/modules/elma-knob.ts` (WebRouter),
