@@ -128,6 +128,9 @@ function routePage(c: FaderCh): string {
       <div class="mf-route-keys">
         <div class="mf-winks">${winkRow('M1', wink('data-mf-key="m1"', c.m1, 'MASTER 1 (left)', true), wink('data-mf-key="m2"', c.m2, 'MASTER 2 (right)', 'green'), 'M2')}</div>
         <div class="mf-winks mf-subs">${subs}</div>
+        <!-- the input selector, the same as the fader's, right below SUB 1-2 (user, 2026-12-12): its first 8 characters on
+             two rows of 4 ("first 8 chars across 2 rows of 4") -->
+        <div class="mf-route-pick">${pick(c).replace('data-dm-cols="8"', 'data-dm-cols="4" data-dm-split="chars"')}</div>
       </div>
       ${meterOf(c, 'mf-bars mf-route-bars')}
     </div>
