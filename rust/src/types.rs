@@ -13,7 +13,7 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 
-/// One AUX send of a strip or a sub-group.
+/// One AUX send of a strip or a sub-group. Why: the AUX keys and knobs of the M470A and the M473 draw from it.
 #[derive(Serialize, JsonSchema)]
 pub struct Aux {
     /// The send level, dB (−60 = OFF … +10).
@@ -24,7 +24,7 @@ pub struct Aux {
     pub on: bool,
 }
 
-/// One M470F channel.
+/// One M470F channel. Why: the M470F draws itself from it.
 #[derive(Serialize, JsonSchema)]
 pub struct FaderCh {
     /// The channel number, 1 … 48.
@@ -75,7 +75,8 @@ pub struct FaderCh {
     pub dbfs: Vec<f64>,
 }
 
-/// One M473 sub-group: a flow of any width, its level and ON onto M1 / M2 (folded to stereo) and the four AUX.
+/// One M473 sub-group: a flow of any width, its level and ON onto M1 / M2 (folded to stereo) and the four AUX. Why:
+/// the SUMMING tab draws it.
 #[derive(Serialize, JsonSchema)]
 pub struct Group {
     /// The sub-group number, 1 … 8.
@@ -111,7 +112,7 @@ pub struct Group {
     pub dbfs: Vec<f64>,
 }
 
-/// An AUX master (M479).
+/// An AUX master (M479). Why: the M479 face draws from it.
 #[derive(Serialize, JsonSchema)]
 pub struct AuxMaster {
     /// The level, dB (−60 = OFF … +10).
@@ -121,7 +122,7 @@ pub struct AuxMaster {
     pub talk: bool,
 }
 
-/// One transmitter of the rack and its levels.
+/// One transmitter of the rack and its levels. Why: the bus meters read it.
 #[derive(Serialize, JsonSchema)]
 pub struct Bus {
     pub flow: String,
@@ -129,7 +130,7 @@ pub struct Bus {
     pub dbfs: Vec<f64>,
 }
 
-/// The three transmitters of the rack.
+/// The three transmitters of the rack. Why: GET gives MASTER, SUB and AUX by name.
 #[derive(Serialize, JsonSchema)]
 pub struct Buses {
     /// wbs-faders-master, 2 channels.
@@ -140,7 +141,7 @@ pub struct Buses {
     pub aux: Bus,
 }
 
-/// The bus of a summing output.
+/// The bus of a summing output. Why: the face tells SUB n from AUX n.
 #[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum OutBus {
@@ -148,7 +149,8 @@ pub enum OutBus {
     Aux,
 }
 
-/// A summing output that the rack made on demand (wbs-faders-s<n>, wbs-faders-a<n>).
+/// A summing output that the rack made on demand (wbs-faders-s<n>, wbs-faders-a<n>). Why: the face lists the outputs
+/// that run now.
 #[derive(Serialize, JsonSchema)]
 pub struct SumOut {
     pub flow: String,
@@ -158,7 +160,7 @@ pub struct SumOut {
     pub n: usize,
 }
 
-/// The GET /api/faders reply.
+/// The GET /api/faders reply. Why: the face polls it ten times a second.
 #[derive(Serialize, JsonSchema)]
 pub struct Faders {
     /// The 48 M470F channels.

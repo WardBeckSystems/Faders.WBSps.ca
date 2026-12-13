@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Faders",
-  "description": "The GET /api/faders reply.",
+  "description": "The GET /api/faders reply. Why: the face polls it ten times a second.",
   "type": "object",
   "required": [
     "aux_masters",
@@ -49,7 +49,7 @@
   },
   "definitions": {
     "FaderCh": {
-      "description": "One M470F channel.",
+      "description": "One M470F channel. Why: the M470F draws itself from it.",
       "type": "object",
       "required": [
         "aux",
@@ -192,7 +192,7 @@
       }
     },
     "Aux": {
-      "description": "One AUX send of a strip or a sub-group.",
+      "description": "One AUX send of a strip or a sub-group. Why: the AUX keys and knobs of the M470A and the M473 draw from it.",
       "type": "object",
       "required": [
         "level_db",
@@ -216,7 +216,7 @@
       }
     },
     "Group": {
-      "description": "One M473 sub-group: a flow of any width, its level and ON onto M1 / M2 (folded to stereo) and the four AUX.",
+      "description": "One M473 sub-group: a flow of any width, its level and ON onto M1 / M2 (folded to stereo) and the four AUX. Why: the SUMMING tab draws it.",
       "type": "object",
       "required": [
         "aux",
@@ -326,7 +326,7 @@
       }
     },
     "AuxMaster": {
-      "description": "An AUX master (M479).",
+      "description": "An AUX master (M479). Why: the M479 face draws from it.",
       "type": "object",
       "required": [
         "level_db",
@@ -349,7 +349,7 @@
       }
     },
     "Buses": {
-      "description": "The three transmitters of the rack.",
+      "description": "The three transmitters of the rack. Why: GET gives MASTER, SUB and AUX by name.",
       "type": "object",
       "required": [
         "aux",
@@ -384,7 +384,7 @@
       }
     },
     "Bus": {
-      "description": "One transmitter of the rack and its levels.",
+      "description": "One transmitter of the rack and its levels. Why: the bus meters read it.",
       "type": "object",
       "required": [
         "dbfs",
@@ -405,7 +405,7 @@
       }
     },
     "SumOut": {
-      "description": "A summing output that the rack made on demand (wbs-faders-s<n>, wbs-faders-a<n>).",
+      "description": "A summing output that the rack made on demand (wbs-faders-s<n>, wbs-faders-a<n>). Why: the face lists the outputs that run now.",
       "type": "object",
       "required": [
         "bus",
@@ -432,7 +432,7 @@
       }
     },
     "OutBus": {
-      "description": "The bus of a summing output.",
+      "description": "The bus of a summing output. Why: the face tells SUB n from AUX n.",
       "type": "string",
       "enum": [
         "sub",
