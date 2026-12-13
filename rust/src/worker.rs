@@ -1,0 +1,461 @@
+// Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
+//! The worker thread of the rack: it reads a block from each input and each insert return, mixes the strips and the
+//! sub-groups, and writes the three transmitters and the summing outputs.
+//!
+//! Why a separate file: the thread is one job, apart from the API (lib.rs) and the gain laws (mix.rs). lib.rs starts
+//! `worker` from `start`.
+
+use crate::inserts::{set_ins_label, Slot};
+use crate::{apply, dyn_out, dyn_wanted, fold, rack, sens_gain, stereo, Rack, GROUPS, INSERT_NAME, NC, OUTS, RAMP_S, RATE, REV, STRIPS, SUBS, W};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use wbs_mxl::{engine, MxlFlow};
+use wbs_rackio::{lock, peaks, Reader, MAX_BLOCK, MAX_CHANNELS, RING_S};
+
+/// One input of the worker: its flow and the read position.
+struct In {
+    src: String,
+    r: Option<Reader>,
+    cursor: usize,
+    /// The last head that the reader saw, and the time when it last moved.
+    head: Option<usize>,
+    moved: Instant,
+}
+
+impl In {
+    /// Makes an input for the flow `src`, not open yet.
+    fn new(src: &str) -> In {
+        In { src: src.to_string(), r: None, cursor: 0, head: None, moved: Instant::now() }
+    }
+    /// Tells if the engine made this flow again (for example, a rack module made its output again at another width).
+    /// Then the reader holds the old, closed flow.
+    ///
+    /// Why: a read of a closed flow makes its files again at the old size under the new writer. The worker must let
+    /// the reader go without a read, and open the flow again.
+    fn replaced(&self) -> bool {
+        match &self.r {
+            Some(Reader::Own(f)) => engine().flow(&self.src).is_none_or(|g| !Arc::ptr_eq(&g, f)),
+            _ => false,
+        }
+    }
+    /// Tells if the flow is open and moved in the last 300 ms.
+    ///
+    /// Why: the worker does not wait for a module that stopped. The insert then passes the dry signal.
+    fn alive(&mut self) -> bool {
+        let Some(r) = &self.r else { return false };
+        let h = r.head();
+        if h != self.head {
+            self.head = h;
+            self.moved = Instant::now();
+        }
+        h.is_some() && self.moved.elapsed() < Duration::from_millis(300)
+    }
+    /// Gives the number of new frames (max. MAX_BLOCK). When the reader is too far behind, it jumps ahead.
+    ///
+    /// Why: the worker reads only what came since the last block. A closed flow lets the reader go.
+    fn avail(&mut self) -> usize {
+        let Some(r) = &self.r else { return 0 };
+        let Some(head) = r.head() else {
+            self.r = None;
+            return 0;
+        };
+        let len = r.len().max(1);
+        let mut a = (head + len - self.cursor) % len;
+        if a > MAX_BLOCK {
+            self.cursor = (head + len - MAX_BLOCK) % len;
+            a = MAX_BLOCK;
+        }
+        a
+    }
+    /// Reads `n` frames of each channel (empty when the flow was made again). Why: the worker mixes one block at a time.
+    fn take(&mut self, n: usize) -> Vec<Vec<f64>> {
+        // Do not read a flow that the engine made again after it opened. A read of the old (closed) flow makes its
+        // files again at the old size under the new writer (a rack module that makes its output again: SIGBUS in its
+        // worker). The check is immediately before the read, so that the time window is as small as possible.
+        if self.replaced() {
+            self.r = None;
+            return Vec::new();
+        }
+        let Some(r) = &self.r else { return Vec::new() };
+        let len = r.len().max(1);
+        let c = r.read(self.cursor, n);
+        self.cursor = (self.cursor + n) % len;
+        c.into_iter().map(|ch| ch.into_iter().map(f64::from).collect()).collect()
+    }
+}
+
+/// Makes each summing output that has a signal routed to it now, and closes each one that has none.
+///
+/// Why: the summing outputs exist only while a signal is routed to them (user, 2026-12-06: "all the S1- and Auxes
+/// should be created dynamically").
+fn sync_dyn_outs() {
+    let mut r = lock(rack());
+    let want = dyn_wanted(&r.strips, &r.groups);
+    for (j, w) in want.iter().enumerate() {
+        match (*w, r.dyn_outs[j].is_some()) {
+            (true, false) => {
+                let (id, label) = dyn_out(j);
+                let e = engine();
+                let f = Arc::new(MxlFlow::new(&e.shm_base_dir(), &e.domain_id(), &id, &label, RATE, 1, RATE as usize * RING_S, 256, "rack"));
+                wbs_mxl::register_flow(f.clone());
+                wbs_log::info("faders", &format!("summing output {id} ({label}) made"));
+                r.dyn_outs[j] = Some(f);
+            }
+            (false, true) => {
+                if let Some(f) = r.dyn_outs[j].take() {
+                    wbs_mxl::unregister_flow(&f.flow_id);
+                    f.close();
+                    wbs_log::info("faders", &format!("summing output {} closed (nothing routed to it)", f.flow_id));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Makes the three transmitters once, and gives them. Why: the router and the receivers need them before audio comes.
+fn ensure_outs() -> [Arc<MxlFlow>; 3] {
+    let mut r = lock(rack());
+    std::array::from_fn(|i| {
+        if let Some(f) = &r.outs[i] {
+            return f.clone();
+        }
+        let (id, label, ch) = OUTS[i];
+        let e = engine();
+        let f = Arc::new(MxlFlow::new(&e.shm_base_dir(), &e.domain_id(), id, label, RATE, ch, RATE as usize * RING_S, 256, "rack"));
+        wbs_mxl::register_flow(f.clone());
+        wbs_log::info("faders", &format!("writing {id} ({ch} ch)"));
+        r.outs[i] = Some(f.clone());
+        f
+    })
+}
+
+/// Runs the rack: it opens the inputs and the returns, reads a block, mixes the strips and the sub-groups, and writes
+/// the buses. It never returns.
+///
+/// Why: the mix must run all the time, also while no face shows it. The first open input is the clock; without
+/// one, the wall clock is the clock (silence out).
+pub(crate) fn worker() {
+    let mut rev = u64::MAX;
+    let mut ins: Vec<In> = Vec::new();
+    // The returns of the inserts (EQ, COMPRESSOR, INSERT): strip k, slot w at k * W + w; sub-group g at
+    // (STRIPS + g) * W + w. The flow is "" while the insert is out.
+    let mut rets: Vec<In> = (0..(STRIPS + GROUPS) * W).map(|_| In::new("")).collect();
+    let mut tries = Instant::now() - Duration::from_secs(10);
+    let mut quiet = Instant::now();
+    let step = 1.0 - (-1.0 / (RAMP_S * RATE as f64)).exp();
+    let outs = ensure_outs();
+    // Talk into the AUX buses from the matrix of the INTERCOM (user, 2026-12-09: "I would like to be able to talk to
+    // the AUX busses from the matrix"). The AUX 1 … 4 crosspoints of COMS, wbs-coms-aux<n>, are added into each AUX
+    // before its M479.
+    let mut talk: Vec<In> = (1..=4).map(|a| In::new(&format!("wbs-coms-aux{a}"))).collect();
+    let mut talk_try = Instant::now() - Duration::from_secs(10);
+    loop {
+        // Asleep (#36: nothing needs the Tap): wait here. Then start from now, with each input at its head.
+        if wbs_rackio::demand::wait_awake() {
+            quiet = Instant::now();
+            for i in ins.iter_mut().chain(rets.iter_mut()).chain(talk.iter_mut()) {
+                if let Some(r) = &i.r {
+                    i.cursor = r.head().unwrap_or(i.cursor);
+                }
+            }
+        }
+        if talk.iter().any(|t| t.r.is_none()) && talk_try.elapsed() >= Duration::from_secs(1) {
+            talk_try = Instant::now();
+            for t in talk.iter_mut().filter(|t| t.r.is_none()) {
+                if let Some(rd) = Reader::open(&t.src) {
+                    t.cursor = rd.head().unwrap_or(0);
+                    t.r = Some(rd);
+                }
+            }
+        }
+        let now_rev = REV.load(Ordering::Acquire);
+        if now_rev != rev {
+            rev = now_rev;
+            // The inputs of the strips, then of the sub-groups (at STRIPS + g).
+            let want: Vec<String> = { let r = lock(rack()); r.strips.iter().map(|s| s.flow.clone()).chain(r.groups.iter().map(|g| g.flow.clone())).collect() };
+            if ins.len() != want.len() {
+                ins = want.iter().map(|s| In::new(s)).collect();
+            }
+            for (i, w) in ins.iter_mut().zip(&want) {
+                if i.src != *w {
+                    *i = In::new(w);
+                }
+            }
+            let ret_want: Vec<String> = {
+                let r = lock(rack());
+                (0..(STRIPS + GROUPS) * W)
+                    .map(|i| {
+                        let at = Slot::of(i / W);
+                        if at.wired(&r, i % W) { at.ret(i % W) } else { String::new() }
+                    })
+                    .collect()
+            };
+            for (i, w) in rets.iter_mut().zip(&ret_want) {
+                if i.src != *w {
+                    *i = In::new(w);
+                }
+            }
+            tries = Instant::now() - Duration::from_secs(10);
+            if want.iter().all(String::is_empty) {
+                lock(rack()).error.clear();
+            }
+        }
+        // A flow was made again: let it go before a read. The code below opens it again.
+        for i in ins.iter_mut().chain(rets.iter_mut()) {
+            if i.replaced() {
+                *i = In::new(&i.src.clone());
+                tries = Instant::now() - Duration::from_secs(10);
+            }
+        }
+        if (ins.iter().any(|i| !i.src.is_empty() && i.r.is_none()) || rets.iter().any(|i| !i.src.is_empty() && i.r.is_none())) && tries.elapsed() >= Duration::from_secs(1) {
+            tries = Instant::now();
+            let mut why: Vec<String> = Vec::new();
+            for (i, x) in rets.iter_mut().enumerate() {
+                if x.src.is_empty() || x.r.is_some() {
+                    continue;
+                }
+                let (at, w) = (Slot::of(i / W), i % W);
+                match Reader::open(&x.src) {
+                    Some(rd) => {
+                        x.cursor = rd.head().unwrap_or(0);
+                        if w == 2 {
+                            set_ins_label(at, rd.label());
+                        }
+                        x.r = Some(rd);
+                    }
+                    None if w == 2 => {
+                        set_ins_label(at, String::new());
+                        why.push(format!("{} INSERT: {} not found (dry)", at.name(), x.src))
+                    }
+                    None => why.push(format!("{} {}: {} not running (dry)", at.name(), INSERT_NAME[w], at.module(w))),
+                }
+            }
+            for (k, i) in ins.iter_mut().enumerate() {
+                if i.src.is_empty() || i.r.is_some() {
+                    continue;
+                }
+                let who = if k < STRIPS { format!("CH {}", k + 1) } else { format!("SUB-GROUP {}", k - STRIPS + 1) };
+                match Reader::open(&i.src) {
+                    Some(rd) if (1..=MAX_CHANNELS).contains(&rd.channels()) => {
+                        if rd.rate() != RATE {
+                            why.push(format!("{who}: {} Hz (the rack runs at 48 kHz)", rd.rate()));
+                        }
+                        i.cursor = rd.head().unwrap_or(0);
+                        {
+                            let mut r = lock(rack());
+                            if k < STRIPS {
+                                r.strips[k].label = rd.label();
+                            } else {
+                                r.groups[k - STRIPS].label = rd.label();
+                                r.groups[k - STRIPS].channels = rd.channels();
+                            }
+                        }
+                        i.r = Some(rd);
+                    }
+                    Some(rd) => why.push(format!("{who}: {} channels (1 … {MAX_CHANNELS})", rd.channels())),
+                    None => why.push(format!("{who}: {} not found", i.src)),
+                }
+            }
+            lock(rack()).error = why.join("; ");
+        } else if ins.iter().chain(rets.iter()).all(|i| i.src.is_empty() || i.r.is_some()) {
+            let mut r = lock(rack());
+            if !r.error.is_empty() && !r.error.contains("Hz") {
+                r.error.clear();
+            }
+        }
+        // The clock is the first open input. Without one, the wall clock is the clock (silence).
+        let n = match ins.iter().position(|i| i.r.is_some()) {
+            Some(lead) => {
+                quiet = Instant::now();
+                ins[lead].avail()
+            }
+            None => {
+                let n = (RATE as f64 * quiet.elapsed().as_secs_f64()) as usize;
+                if n > 0 {
+                    quiet = Instant::now();
+                }
+                n.min(MAX_BLOCK)
+            }
+        };
+        if n == 0 {
+            std::thread::sleep(Duration::from_millis(5));
+            continue;
+        }
+        let blocks: Vec<Vec<Vec<f64>>> = ins
+            .iter_mut()
+            .map(|i| {
+                if i.r.is_some() {
+                    let a = i.avail().min(n);
+                    let mut b = i.take(a);
+                    for c in &mut b {
+                        c.resize(n, 0.0);
+                    }
+                    b
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect();
+        let mut buses: [Vec<Vec<f64>>; 3] = std::array::from_fn(|i| vec![vec![0.0; n]; OUTS[i].2]);
+        {
+            let mut r = lock(rack());
+            let any_solo = r.strips.iter().any(|s| s.solo);
+            let Rack { strips, groups, sends, .. } = &mut *r;
+            for (k, blk) in blocks.iter().take(STRIPS).enumerate() {
+                let s = &mut strips[k];
+                let t = s.coefs_with(any_solo);
+                if blk.is_empty() {
+                    // No flow is assigned (or no audio comes): no DSP. The gains go to their targets for the next audio.
+                    s.g = t;
+                    s.peak.clear();
+                    continue;
+                }
+                // Ramp each coefficient to its target.
+                let mut c = vec![[0.0; NC]; n];
+                let mut x = s.g;
+                for row in c.iter_mut() {
+                    for j in 0..NC {
+                        x[j] += (t[j] - x[j]) * step;
+                    }
+                    *row = x;
+                }
+                s.g = x;
+                if blk.is_empty() {
+                    s.peak.clear();
+                    continue;
+                }
+                // SENSITIVITY (ramped across the block), at the width of the strip.
+                let (g0, g1) = (s.gs, sens_gain(s.sens_db));
+                s.gs = g1;
+                let w = if stereo(k) { 2 } else { 1 };
+                let mut sig: Vec<Vec<f64>> = (0..w)
+                    .map(|c| {
+                        let src = blk.get(c).unwrap_or(&blk[0]);
+                        src.iter().enumerate().map(|(i, v)| v * (g0 + (g1 - g0) * (i + 1) as f64 / n as f64)).collect()
+                    })
+                    .collect();
+                // The inserts: EQ, then COMPRESSOR, then the INSERT point. The signal goes out on the send and comes back
+                // from the module or the ROUTER return. It stays dry if the module does not run or nothing is routed there.
+                for wh in 0..W {
+                    if !(if wh < 2 { s.ins[wh] } else { s.point }) {
+                        continue;
+                    }
+                    let Some(f) = &sends[k][wh] else { continue };
+                    wbs_mxl::write_planar(f, &sig);
+                    let x = &mut rets[k * W + wh];
+                    if x.alive() {
+                        let a = x.avail().min(n);
+                        let mut b = x.take(a);
+                        if b.is_empty() {
+                            continue;
+                        }
+                        for c in &mut b {
+                            c.resize(n, 0.0);
+                        }
+                        sig = (0..w).map(|c| b.get(c).unwrap_or(&b[0]).clone()).collect();
+                    }
+                }
+                let l = &sig[0];
+                let rr = if w > 1 { &sig[1] } else { &sig[0] };
+                let f = s.post();
+                let metered: Vec<Vec<f32>> = if stereo(k) { vec![l.iter().map(|v| (v * f) as f32).collect(), rr.iter().map(|v| (v * f) as f32).collect()] } else { vec![l.iter().map(|v| (v * f) as f32).collect()] };
+                peaks(&metered, &mut s.peak);
+                apply(l, rr, &c, &mut buses);
+            }
+            // The sub-groups (M473): group n adds SUB n of the console here, in the same block (no flow, no network),
+            // and its own flow if one is patched. It folds to stereo and goes at its level onto the masters and (mono)
+            // the auxes.
+            for (gi, blk) in blocks.iter().skip(STRIPS).enumerate() {
+                let Some(g) = groups.get_mut(gi) else { continue };
+                let t = g.coefs();
+                let mut c = vec![[0.0; NC]; n];
+                let mut x = g.g;
+                for row in c.iter_mut() {
+                    for j in 0..NC {
+                        x[j] += (t[j] - x[j]) * step;
+                    }
+                    *row = x;
+                }
+                g.g = x;
+                let sub = buses[1][gi].clone();
+                let f = g.post();
+                let (l, rr) = if blk.is_empty() {
+                    peaks(&[sub.iter().map(|v| (v * f) as f32).collect()], &mut g.peak);
+                    (sub.clone(), sub)
+                } else {
+                    let metered: Vec<Vec<f32>> = blk.iter().map(|ch| ch.iter().map(|v| (v * f) as f32).collect()).collect();
+                    peaks(&metered, &mut g.peak);
+                    let (mut l, mut rr) = fold(blk, n);
+                    for i in 0..n {
+                        l[i] += sub[i];
+                        rr[i] += sub[i];
+                    }
+                    (l, rr)
+                };
+                // Its inserts: EQ, then COMPRESSOR, then the INSERT point, on the folded stereo before its level. The
+                // signal goes out on the send and comes back from the module or the ROUTER return (dry if none).
+                let mut st = vec![l, rr];
+                for wh in 0..W {
+                    if !(if wh < 2 { g.ins[wh] } else { g.point }) {
+                        continue;
+                    }
+                    let Some(f) = &sends[STRIPS + gi][wh] else { continue };
+                    wbs_mxl::write_planar(f, &st);
+                    let x = &mut rets[(STRIPS + gi) * W + wh];
+                    if x.alive() {
+                        let a = x.avail().min(n);
+                        let mut b = x.take(a);
+                        if b.is_empty() {
+                            continue;
+                        }
+                        for c in &mut b {
+                            c.resize(n, 0.0);
+                        }
+                        st = (0..2).map(|c| b.get(c).unwrap_or(&b[0]).clone()).collect();
+                    }
+                }
+                apply(&st[0], &st[1], &c, &mut buses);
+            }
+            // The talk of the INTERCOM into each AUX (before its master).
+            for (a, t) in talk.iter_mut().enumerate() {
+                if t.replaced() { *t = In::new(&t.src.clone()); continue; }
+                if t.r.is_none() { continue; }
+                let got = t.avail().min(n);
+                if let Some(c) = t.take(got).into_iter().next() {
+                    for (o, v) in buses[2][a].iter_mut().zip(c) { *o += v; }
+                }
+            }
+            // The AUX masters (M479), ramped.
+            let Rack { aux_masters, aux_g, .. } = &mut *r;
+            for a in 0..4 {
+                let t = aux_masters[a].gain();
+                let mut g = aux_g[a];
+                for v in buses[2][a].iter_mut() {
+                    g += (t - g) * step;
+                    *v *= g;
+                }
+                aux_g[a] = g;
+            }
+            let bus_peak = &mut r.bus_peak;
+            for (i, b) in buses.iter().enumerate() {
+                let f: Vec<Vec<f32>> = b.iter().map(|c| c.iter().map(|v| *v as f32).collect()).collect();
+                peaks(&f, &mut bus_peak[i]);
+            }
+        }
+        for (f, b) in outs.iter().zip(&buses) {
+            wbs_mxl::write_planar(f, b);
+        }
+        // Each SUB and AUX on its own summing output, while a signal is routed to it.
+        sync_dyn_outs();
+        let dyn_outs = lock(rack()).dyn_outs.clone();
+        for (j, f) in dyn_outs.iter().enumerate() {
+            if let Some(f) = f {
+                let ch = if j < SUBS { &buses[1][j] } else { &buses[2][j - SUBS] };
+                wbs_mxl::write_planar(f, std::slice::from_ref(ch));
+            }
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}

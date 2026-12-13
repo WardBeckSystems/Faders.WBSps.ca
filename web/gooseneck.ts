@@ -1,47 +1,53 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * A live gooseneck on the M470R's MIC board (user, 2026-12-06: "I would like a goose neck", "and it should be
- * falling slowly", "then the user can move the gooseneck").
+ * A live gooseneck on the MIC board of the M470R.
  *
- * The neck is a chain of short segments standing on a desk flange. Gravity bends it slowly: every joint creeps by
- * the weight hanging past it (the segments beyond and the capsule at the tip), as a tired gooseneck sags, until it
- * rests on the desk. Drag the capsule (or anywhere on the board) and the neck follows (FABRIK: the base stays put,
- * each joint bends at most MAX_BEND); let go and it starts to sag again. The polar pattern rides on the capsule,
- * on axis the way the capsule points.
+ * Why: the user asked for it (user, 2026-12-06: "I would like a goose neck", "and it should be falling slowly", "then
+ * the user can move the gooseneck"). Used by: mic-panel.ts, src/styleguide/controls.ts.
  *
- * The shape is kept per channel here, so the board drawn again (the rack redraws on every TAP change) keeps it.
- * Stepped only while the rack shows (FadersView.paint, on shownFrames).
+ * - The neck is a chain of short segments on a desk flange.
+ * - Gravity bends it slowly: each joint moves by the weight past it (the segments after it and the capsule at the tip),
+ *   as an old gooseneck sags, until it rests on the desk.
+ * - Drag the capsule (or any point on the board): the neck follows (FABRIK: the base stays, each joint bends max.
+ *   MAX_BEND). On release, it starts to sag again.
+ * - The polar pattern moves with the capsule, on the axis of the capsule.
+ *
+ * This file keeps the shape of each channel, so that a new draw of the board (the rack draws again at each TAP change)
+ * keeps it. It moves only while the rack shows (FadersView.paint, on shownFrames).
  */
 
-const N = 16;             // segments
-const L = 8.5;            // each segment's length, viewBox units (the board is 0 0 200 200)
-const FLOOR = 184;        // the desk
-const BASE = { x: 70, y: FLOOR - 15 }; // the neck leaves the flange's stub
-const CREEP = 1.2e-6;     // how fast it sags: radians per second per unit of torque (every joint creeps, so the
-                          // tip turns by their sum: about half a minute from standing to resting on the desk)
-const MAX_RATE = 0.004;   // …and never faster than this at one joint (radians per second)
-const TIP_MASS = 7;       // the capsule, in segments' weight
-const MAX_BEND = (32 * Math.PI) / 180; // the tightest a coil bends at one joint
-const CAPSULE = 22;       // the capsule's length
-const REACH = 46;         // the pattern's 0 dB radius on the board
+const N = 16;             // The number of segments.
+const L = 8.5;            // The length of each segment, viewBox units (the board is 0 0 200 200).
+const FLOOR = 184;        // The desk.
+const BASE = { x: 70, y: FLOOR - 15 }; // The neck starts at the stub of the flange.
+const CREEP = 1.2e-6;     // The speed of the sag: radians per second per unit of torque. Each joint moves, so the tip
+                          // turns by their sum: approx. 30 s from upright to the desk.
+const MAX_RATE = 0.004;   // The maximum speed at one joint (radians per second).
+const TIP_MASS = 7;       // The weight of the capsule, in segments.
+const MAX_BEND = (32 * Math.PI) / 180; // The maximum bend of a coil at one joint.
+const CAPSULE = 22;       // The length of the capsule.
+const REACH = 46;         // The 0 dB radius of the pattern on the board.
 
+/** One neck: the angle of each segment, and true while the hand drags it. */
 interface Neck { a: number[]; drag: boolean }
+/** The neck of each channel. */
 const NECKS = new Map<number, Neck>();
-/** A fresh neck: up from the flange, curving over to the right. */
+/** Gives a new neck: up from the flange, with a curve to the right. */
 const fresh = (): Neck => ({ a: Array.from({ length: N }, (_, i) => -Math.PI / 2 + (i / (N - 1)) * (Math.PI / 2) * 0.95), drag: false });
+/** Gives the neck of channel n (a new neck the first time). */
 const neckOf = (n: number) => { let k = NECKS.get(n); if (!k) NECKS.set(n, (k = fresh())); return k; };
 
-/** The joints' positions from the angles. */
+/** Gives the positions of the joints from the angles. */
 function joints(a: number[]): { x: number; y: number }[] {
   const p = [{ ...BASE }];
   for (let i = 0; i < N; i++) p.push({ x: p[i]!.x + L * Math.cos(a[i]!), y: p[i]!.y + L * Math.sin(a[i]!) });
   return p;
 }
 
-/** The pattern's drawing without its own <svg> (and title): its lobes and rings, to sit on the capsule. */
+/** Gives the drawing of the pattern without its own <svg> (and title): its lobes and rings, to put on the capsule. */
 const inner = (svg: string) => svg.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '').replace(/<title>[\s\S]*?<\/title>/, '');
 
-/** The board's drawing: flange, neck, capsule, pattern. Its moving parts are set by paintNeck. */
+/** Gives the drawing of the board: flange, neck, capsule, pattern. paintNeck sets its moving parts. */
 export function gooseneckSvg(n: number, patternSvg: string | undefined): string {
   const mesh = `gn-mesh-${n}`;
   return `<svg class="mic-gooseneck" data-gooseneck="${n}" viewBox="0 0 200 200" preserveAspectRatio="xMidYMid meet" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
@@ -57,12 +63,12 @@ export function gooseneckSvg(n: number, patternSvg: string | undefined): string 
   </svg>`;
 }
 
-/** Draw the neck as it is now into its board (if it shows). */
+/** Draws the neck as it is now into its board (if the board shows). */
 export function paintNeck(root: ParentNode, n: number): void {
   const svg = root.querySelector<SVGSVGElement>(`[data-gooseneck="${n}"]`);
   if (!svg) return;
   const k = neckOf(n), p = joints(k.a);
-  // a smooth line through the joints: quadratic curves between their midpoints
+  // A smooth line through the joints: quadratic curves between their midpoints.
   let d = `M${p[0]!.x.toFixed(1)} ${p[0]!.y.toFixed(1)}`;
   for (let i = 1; i < p.length - 1; i++) {
     const m = { x: (p[i]!.x + p[i + 1]!.x) / 2, y: (p[i]!.y + p[i + 1]!.y) / 2 };
@@ -74,31 +80,31 @@ export function paintNeck(root: ParentNode, n: number): void {
   svg.querySelector('.gn-coil')?.setAttribute('d', d);
   const deg = (k.a[N - 1]! * 180) / Math.PI;
   svg.querySelector('.gn-capsule')?.setAttribute('transform', `translate(${tip.x.toFixed(1)} ${tip.y.toFixed(1)}) rotate(${deg.toFixed(1)})`);
-  // the pattern's centre on the diaphragm, its on-axis (up in its drawing) along the capsule
+  // The centre of the pattern on the diaphragm. Its axis (up in its drawing) is along the capsule.
   const c = { x: tip.x + Math.cos(k.a[N - 1]!) * (CAPSULE - 6), y: tip.y + Math.sin(k.a[N - 1]!) * (CAPSULE - 6) };
   svg.querySelector('.gn-pattern')?.setAttribute('transform', `translate(${c.x.toFixed(1)} ${c.y.toFixed(1)}) rotate(${(deg + 90).toFixed(1)})`);
   svg.querySelector('.gn-grab')?.setAttribute('cx', c.x.toFixed(1));
   svg.querySelector('.gn-grab')?.setAttribute('cy', c.y.toFixed(1));
 }
 
-/** Where the capsule is (for tests). */
+/** Gives the position of the capsule. Why: the tests use it. */
 export const tipOf = (n: number) => joints(neckOf(n).a)[N]!;
 
-/** Gravity, `dt` seconds of it: each joint creeps by the weight past it. True if it moved. */
+/** Applies `dt` seconds of gravity: each joint moves by the weight past it. Returns true if the neck moved. */
 export function sagNeck(n: number, dt: number): boolean {
   const k = neckOf(n);
   if (k.drag) return false;
   let moved = false;
   for (let i = 0; i < N; i++) {
     const p = joints(k.a);
-    // the moment about joint i: each segment past it at its centre, the capsule at the tip (y down: a mass to the
-    // right turns the rest clockwise, i.e. the angles grow)
+    // The moment about joint i: each segment past it at its centre, and the capsule at the tip (y is down: a mass to
+    // the right turns the rest clockwise, thus the angles increase).
     let torque = TIP_MASS * (p[N]!.x - p[i]!.x);
     for (let j = i; j < N; j++) torque += (p[j]!.x + p[j + 1]!.x) / 2 - p[i]!.x;
     const step = Math.max(-MAX_RATE, Math.min(MAX_RATE, CREEP * torque)) * dt;
     if (Math.abs(step) < 1e-7) continue;
     const next = k.a.map((v, j) => (j >= i ? v + step : v));
-    // it rests on the desk: no part below it, and no tighter bend than a coil allows
+    // It rests on the desk: no part goes below it, and no bend is tighter than a coil allows.
     if (joints(next).some((q) => q.y > FLOOR + 0.01) || (i > 0 && Math.abs(next[i]! - next[i - 1]!) > MAX_BEND)) continue;
     k.a = next;
     moved = true;
@@ -106,7 +112,7 @@ export function sagNeck(n: number, dt: number): boolean {
   return moved;
 }
 
-/** Bend the neck so its capsule reaches `t` (FABRIK, the base fixed, each joint at most MAX_BEND, above the desk). */
+/** Bends the neck so that its capsule reaches `t` (FABRIK: the base stays, each joint max. MAX_BEND, above the desk). */
 function reach(k: Neck, t: { x: number; y: number }): void {
   let p = joints(k.a);
   const span = N * L, dx = t.x - BASE.x, dy = t.y - BASE.y, dist = Math.hypot(dx, dy);
@@ -122,7 +128,7 @@ function reach(k: Neck, t: { x: number; y: number }): void {
     p[0] = { ...BASE };
     for (let i = 0; i < N; i++) p[i + 1] = toward(p[i]!, p[i + 1]!);
   }
-  // back to angles, each bend limited
+  // Back to angles, with a limit on each bend.
   const a: number[] = [];
   for (let i = 0; i < N; i++) {
     let v = Math.atan2(p[i + 1]!.y - p[i]!.y, p[i + 1]!.x - p[i]!.x);
@@ -130,13 +136,13 @@ function reach(k: Neck, t: { x: number; y: number }): void {
       let rel = v - a[i - 1]!;
       rel = Math.atan2(Math.sin(rel), Math.cos(rel));
       v = a[i - 1]! + Math.max(-MAX_BEND, Math.min(MAX_BEND, rel));
-    } else v = Math.max(-Math.PI + 0.15, Math.min(-0.15, v)); // the first segment leaves the flange upward
+    } else v = Math.max(-Math.PI + 0.15, Math.min(-0.15, v)); // The first segment goes up from the flange.
     a.push(v);
   }
   if (!joints(a).some((q) => q.y > FLOOR + 0.01)) k.a = a;
 }
 
-/** Drag on a gooseneck board: true if the press was on one (the neck follows the pointer until let go). */
+/** Starts a drag on a gooseneck board. Returns true if the press was on one. The neck follows the pointer until release. */
 export function grabNeck(e: PointerEvent, onMove: () => void): boolean {
   const svg = (e.target as Element).closest<SVGSVGElement>('svg[data-gooseneck]');
   if (!svg || e.button !== 0) return false;
@@ -144,7 +150,7 @@ export function grabNeck(e: PointerEvent, onMove: () => void): boolean {
   e.preventDefault();
   k.drag = true;
   const at = (ev: PointerEvent) => {
-    // the board may have been drawn again since the press: find it anew
+    // The board can be drawn again after the press: find it again.
     const s = document.querySelector<SVGSVGElement>(`svg[data-gooseneck="${n}"]`) ?? svg;
     const m = s.getScreenCTM();
     if (!m) return;

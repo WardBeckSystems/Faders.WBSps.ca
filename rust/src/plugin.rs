@@ -1,9 +1,13 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The FADERS rack plugs in /api/faders.
+//! The plugin of the FADERS rack for the Tap host: the route /api/faders, the devices, the signal path of the flows
+//! of the rack and the parameters.
+//!
+//! Why a separate file: the connection to the host is one job, apart from the rack (lib.rs). lib.rs re-exports `plug`.
 
 use wbs_plugin::reply::loads_obj;
 use wbs_plugin::{json_reply, Plugin, RouteResult};
 
+/// The FADERS plugin. Why: the host calls a `Plugin` for its routes and its devices.
 struct FadersPlugin;
 
 impl Plugin for FadersPlugin {
@@ -31,25 +35,30 @@ impl Plugin for FadersPlugin {
     }
 }
 
-/// Plug the faders into the host.
+/// Plugs the faders into the host: the route, the signal path, the parameters and the start.
+///
+/// Why: the host calls it once when the Tap starts.
 pub fn plug() {
     wbs_plugin::register(&FadersPlugin);
     wbs_plugin::path::provide(hop);
     wbs_plugin::params::declare(params());
-    // the rack receives and transmits once the MXL engine is up
+    // The rack receives and transmits when the MXL engine is up (3 s after the start).
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(3));
         crate::start();
     });
 }
 
-/// The signal path of the rack's three flows (wbs_plugin::path): every M470F that reaches the bus, with its settings.
+/// Gives the signal path of a flow of the rack (wbs_plugin::path): an insert send, or one of the three transmitters
+/// with each M470F that reaches the bus and its settings.
+///
+/// Why: the signal path view shows where the audio of a flow comes from.
 fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
     use wbs_plugin::path::Hop;
     let st = crate::status();
-    // an insert's send: the strip's input (or the EQ's output, into the COMPRESSOR), after SENSITIVITY
+    // An insert send: the input of the strip (or the output of the EQ, into the COMPRESSOR), after SENSITIVITY.
     if let Some(rest) = flow.strip_prefix("wbs-faders-") {
-        // an INSERT point's send: the strip / group after its EQ and COMPRESSOR, out to the ROUTER
+        // An INSERT point send: the strip or group after its EQ and COMPRESSOR, out to the ROUTER.
         let (strip, group) = (rest.strip_prefix("ins-"), rest.strip_prefix("gins-"));
         if let Some((what, n, max)) = strip.map(|n| ("channels", n, crate::STRIPS)).or(group.map(|n| ("groups", n, crate::GROUPS))) {
             if let Some(n) = n.parse::<usize>().ok().filter(|n| (1..=max).contains(n)) {
@@ -67,7 +76,7 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
             }
         }
         for (w, kind) in crate::INSERTS.iter().enumerate() {
-            // a sub-group's: its folded stereo (or the EQ's output, into the COMPRESSOR), before its level
+            // A sub-group send: its folded stereo (or the output of the EQ, into the COMPRESSOR), before its level.
             if let Some(n) = rest.strip_prefix(&format!("g{kind}-")).and_then(|n| n.parse::<usize>().ok()).filter(|n| (1..=crate::GROUPS).contains(n)) {
                 let g = &st["groups"][n - 1];
                 let mut h = Hop::new();
@@ -100,7 +109,7 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
     };
     let mut h = Hop::new();
     let mut strips = Vec::new();
-    // SOLO in place: MASTER and SUB carry only the soloed strips (AUX untouched)
+    // SOLO in place: MASTER and SUB carry only the soloed strips (no change to AUX).
     let solo = bus != "aux" && st["channels"].as_array()?.iter().any(|c| c["solo"].as_bool().unwrap_or(false));
     for c in st["channels"].as_array()? {
         let f = c["flow"].as_str().unwrap_or("");
@@ -131,10 +140,10 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
             }
         };
         if let Some(w) = what {
-            // after its inserts: the signal comes back from the COMPRESSOR or EQ module (their hops say the rest)
+            // After its inserts, the signal comes back from the COMPRESSOR or EQ module (their own hops give the rest).
             let k = n as usize - 1;
             let ins = [c["filt"].as_bool().unwrap_or(false), c["comp"].as_bool().unwrap_or(false)];
-            // the INSERT point's return, while something comes back through the ROUTER
+            // The return of the INSERT point, while a signal comes back through the ROUTER.
             let back = c["ins"].as_bool().unwrap_or(false) && !c["ins_label"].as_str().unwrap_or("").is_empty();
             h = h.flow(if back { crate::ins_ret_flow(k) } else { crate::after_inserts(k, f, ins) });
             strips.push(w);
@@ -151,9 +160,11 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
     Some(h.step(strips.join("; ")).step(format!("Summed onto {out}{}", if solo { " (SOLO: the soloed strips only)" } else { "" })))
 }
 
-/// Every parameter of the rack, for the registry (wbs_plugin::params: IS-07, IS-12, the API card, LOGIC): each strip
-/// (faders/<n>/…), its AUX sends (faders/<n>/aux/<k>/…), its SUB keys (faders/<n>/sub/<k>), the sub-groups
-/// (faders/group/<n>/…) and the AUX masters (faders/aux/<k>/…).
+/// Gives each parameter of the rack for the registry (wbs_plugin::params): each strip (faders/<n>/…), its AUX sends
+/// (faders/<n>/aux/<k>/…), its SUB keys (faders/<n>/sub/<k>), the sub-groups (faders/group/<n>/…) and the AUX
+/// masters (faders/aux/<k>/…).
+///
+/// Why: IS-07, IS-12, the API card and LOGIC read and set the rack through these parameters.
 pub fn params() -> Vec<wbs_plugin::params::Param> {
     use wbs_plugin::params::Param;
     const M: &str = "faders";
@@ -207,6 +218,7 @@ pub fn params() -> Vec<wbs_plugin::params::Param> {
 
 #[cfg(test)]
 mod tests {
+    /// Each parameter reads a value from the status, and each write body is valid JSON.
     #[test]
     fn every_parameter_reads_a_value_and_its_body_parses() {
         let st = crate::status();
