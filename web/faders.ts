@@ -19,9 +19,10 @@
  */
 
 import { ShownTimer } from '../../src/modules/visible-loop';
+import { tapBase } from '../../src/core/tap-base';
 
 /** The address of the TAP. Why: the TAP does the mixing and keeps the state. */
-const DAEMON = 'http://localhost:8467';
+const DAEMON = tapBase();
 
 /** One AUX send of a strip or a sub-group. */
 export interface Aux { level_db: number; pre: boolean; on?: boolean }
