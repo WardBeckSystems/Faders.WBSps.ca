@@ -1,11 +1,12 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The tests of the typed GET /api/faders reply (types.rs, XTM.WBSps.ca#22).
+//! The tests of the typed GET /api/faders reply (types.rs) and POST body (body.rs), XTM.WBSps.ca#22.
 //!
 //! - `same_json_as_before`: the typed reply gives the same JSON as the `json!` reply before it, so the faces do not
 //!   change.
 //! - `schema_is_current`: schema/faders.schema.json is the schema of the reply now. A change to types.rs fails it until
 //!   the file is written again: `WBS_SCHEMA_BLESS=1 cargo test -p wbs-faders schema_is_current`, then commit the file
 //!   and run `node tools/gen-types.mjs` in the XTM.
+//! - `typed_bodies_parse_back`, `parse_is_loose_and_errors`, `post_schema_is_current`: the same for the POST body.
 
 use super::*;
 
@@ -103,4 +104,67 @@ fn schema_is_current() {
     }
     let stored = std::fs::read_to_string(&path).unwrap_or_default();
     assert!(stored == now, "{} is not the schema of the reply now: WBS_SCHEMA_BLESS=1 cargo test -p wbs-faders schema_is_current, then node tools/gen-types.mjs in the XTM", path.display());
+}
+
+/// Checks that each typed POST body, as JSON, parses back to itself: every key of the schema is read by `parse`.
+///
+/// Why: `post` applies only what `parse` gives. A key renamed in body.rs but not in `parse` (or the other way) would
+/// be dropped without an error; this test fails on it.
+#[test]
+fn typed_bodies_parse_back() {
+    use body::*;
+    let subs = |s| ChSet { ch: 48, subs: Some(s), ..Default::default() };
+    let bodies = [
+        FadersPost::Ch(ChSet { ch: 3, flow: Some("wbs-test".into()), level_db: Some(-6.5), pan: Some(-0.5), push: Some(0.25), pull: Some(0.75), sens_db: Some(4.0), filt: Some(true), comp: Some(false), ins: Some(true), on: Some(false), solo: Some(true), m1: Some(false), m2: Some(true), subs: None }),
+        FadersPost::Ch(subs(SubsSet::All(vec![true, false, true, false, false, false, false, true]))),
+        FadersPost::Ch(subs(SubsSet::Some([("4".to_string(), true)].into_iter().collect()))),
+        FadersPost::ChAux(ChAuxSet { ch: 1, aux: 4, level_db: Some(5.0), pre: Some(true), on: Some(false) }),
+        FadersPost::Group(GroupSet { group: 8, flow: Some(String::new()), level_db: Some(-10.0), on: Some(false), m1: Some(true), m2: Some(false), filt: Some(true), comp: Some(true), ins: Some(false) }),
+        FadersPost::GroupAux(GroupAuxSet { group: 2, aux: 3, level_db: Some(-20.0), pre: Some(false), on: Some(true) }),
+        FadersPost::AuxMaster(AuxMasterSet { aux_master: 2, level_db: Some(-3.0), on: Some(false) }),
+    ];
+    for b in bodies {
+        let Value::Object(d) = serde_json::to_value(&b).unwrap() else { panic!("{b:?} is not an object") };
+        assert_eq!(body::parse(&d).unwrap(), b, "{d:?}");
+    }
+}
+
+/// Checks that `parse` stays as loose as `post` was (switches truthy, numbers clamped, `subs` as a map) and gives the
+/// same errors.
+///
+/// Why: the parameters of IS-07, IS-12 and LOGIC send 1 / 0 and one SUB at a time.
+#[test]
+fn parse_is_loose_and_errors() {
+    use body::*;
+    let p = |v: Value| body::parse(v.as_object().unwrap());
+    let b = p(json!({"ch": 2, "on": 0, "solo": "on", "level_db": 99, "subs": {"8": 1}})).unwrap();
+    assert_eq!(b, FadersPost::Ch(ChSet { ch: 2, on: Some(false), solo: Some(true), level_db: Some(0.0), subs: Some(SubsSet::Some([("8".to_string(), true)].into_iter().collect())), ..Default::default() }));
+    assert!(SubsSet::Some([("8".to_string(), true)].into_iter().collect()).applied([false; SUBS])[7]);
+    assert_eq!(p(json!({"ch": 0})).unwrap_err(), format!("ch must be 1 … {STRIPS}"));
+    assert_eq!(p(json!({"group": 9})).unwrap_err(), "group must be 1 … 8");
+    assert_eq!(p(json!({"aux_master": 5})).unwrap_err(), "aux_master must be 1 … 4");
+    assert_eq!(p(json!({"ch": 1, "aux": 5})).unwrap_err(), "aux must be 1 … 4");
+    assert_eq!(p(json!({"ch": 1, "pan": "left"})).unwrap_err(), "pan must be a number (-1 … 1)");
+    assert_eq!(p(json!({"ch": 1, "subs": {"9": true}})).unwrap_err(), "subs {n: bool}: n is 1 … 8");
+    assert_eq!(p(json!({"ch": 1, "flow": "wbs-faders-master"})).unwrap_err(), "channel 1 cannot take the rack's own output wbs-faders-master");
+    assert_eq!(p(json!({"group": 1, "flow": "wbs-faders-aux"})).unwrap_err(), "sub-group 1 cannot take the rack's own master or aux wbs-faders-aux");
+    // `group` wins over `aux_master`, and that over `ch`.
+    assert!(matches!(p(json!({"group": 1, "aux_master": 1, "ch": 1})).unwrap(), FadersPost::Group(_)));
+    assert!(matches!(p(json!({"aux_master": 1, "ch": 1})).unwrap(), FadersPost::AuxMaster(_)));
+}
+
+/// Checks that schema/faders-post.schema.json is the JSON Schema of the POST body now (`WBS_SCHEMA_BLESS=1` writes
+/// it).
+///
+/// Why: the XTM makes the TypeScript type of the face's `set` from this file.
+#[test]
+fn post_schema_is_current() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("schema/faders-post.schema.json");
+    let now = serde_json::to_string_pretty(&schemars::schema_for!(body::FadersPost)).unwrap() + "\n";
+    if std::env::var("WBS_SCHEMA_BLESS").is_ok_and(|v| v == "1") {
+        std::fs::write(&path, &now).unwrap();
+        return;
+    }
+    let stored = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(stored == now, "{} is not the schema of the POST body now: WBS_SCHEMA_BLESS=1 cargo test -p wbs-faders post_schema_is_current, then node tools/gen-types.mjs in the XTM", path.display());
 }

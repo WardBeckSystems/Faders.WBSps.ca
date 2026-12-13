@@ -1,0 +1,351 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "FadersPost",
+  "description": "The POST /api/faders body: one strip, one send of a strip, one sub-group, one send of a sub-group or one AUX master. Why: `post` applies exactly one of them; `group` wins over `aux_master`, and that over `ch`.",
+  "anyOf": [
+    {
+      "$ref": "#/definitions/ChSet"
+    },
+    {
+      "$ref": "#/definitions/ChAuxSet"
+    },
+    {
+      "$ref": "#/definitions/GroupSet"
+    },
+    {
+      "$ref": "#/definitions/GroupAuxSet"
+    },
+    {
+      "$ref": "#/definitions/AuxMasterSet"
+    }
+  ],
+  "definitions": {
+    "ChSet": {
+      "description": "A change to one M470F strip: `ch` and the keys that change. Why: the M470F keys, knobs and fader send it.",
+      "type": "object",
+      "required": [
+        "ch"
+      ],
+      "properties": {
+        "ch": {
+          "description": "The channel number, 1 … 48.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "flow": {
+          "description": "The MXL flow of the channel (\"\" for none). It cannot be an output of the rack.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "level_db": {
+          "description": "The fader, dB (−80 = OFF … 0).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "pan": {
+          "description": "PAN: −1 left … +1 right.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "push": {
+          "description": "PUSH, the depth: −1 closer … +1 away.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "pull": {
+          "description": "PICK, the height (the key is still `pull`): −1 down … +1 up.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "sens_db": {
+          "description": "The SENSITIVITY trim, dB (−20 … +20).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "filt": {
+          "description": "The EQ insert in or out.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "comp": {
+          "description": "The COMPRESSOR insert in or out.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "ins": {
+          "description": "The INSERT point in or out.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "on": {
+          "description": "CH ON.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "solo": {
+          "description": "SOLO in place.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "m1": {
+          "description": "The assign to MASTER 1 (left).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "m2": {
+          "description": "The assign to MASTER 2 (right).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "subs": {
+          "description": "The SUB assigns.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SubsSet"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "SubsSet": {
+      "description": "The SUB assigns of a strip in a POST. Why: the face sends all eight; the parameter registry sets one at a time.",
+      "anyOf": [
+        {
+          "description": "SUB 1 … 8 (more are ignored).",
+          "type": "array",
+          "items": {
+            "type": "boolean"
+          }
+        },
+        {
+          "description": "SUB n only: {\"n\": bool}, n 1 … 8.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        }
+      ]
+    },
+    "ChAuxSet": {
+      "description": "A change to one AUX send of a strip: `ch`, `aux` and the keys that change. Why: the M470A of the strip sends it.",
+      "type": "object",
+      "required": [
+        "aux",
+        "ch"
+      ],
+      "properties": {
+        "ch": {
+          "description": "The channel number, 1 … 48.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "aux": {
+          "description": "AUX 1 … 4.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "level_db": {
+          "description": "The send level, dB (−60 = OFF … +10).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "pre": {
+          "description": "PRE: before the fader.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "on": {
+          "description": "The ON key of the send.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "GroupSet": {
+      "description": "A change to one M473 sub-group: `group` and the keys that change. Why: the SUMMING tab sends it.",
+      "type": "object",
+      "required": [
+        "group"
+      ],
+      "properties": {
+        "group": {
+          "description": "The sub-group number, 1 … 8.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "flow": {
+          "description": "The flow added beside the SUB bus (\"\" for none). It cannot be an output of the rack.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "level_db": {
+          "description": "The LEVEL, dB (−80 = OFF … 0).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "on": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "m1": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "m2": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filt": {
+          "description": "The EQ insert in or out.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "comp": {
+          "description": "The COMPRESSOR insert in or out.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "ins": {
+          "description": "The INSERT point in or out.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "GroupAuxSet": {
+      "description": "A change to one AUX send of a sub-group: `group`, `aux` and the keys that change. Why: the M473 AUX keys send it.",
+      "type": "object",
+      "required": [
+        "aux",
+        "group"
+      ],
+      "properties": {
+        "group": {
+          "description": "The sub-group number, 1 … 8.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "aux": {
+          "description": "AUX 1 … 4.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "level_db": {
+          "description": "The send level, dB (−60 = OFF … +10).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "pre": {
+          "description": "PRE: before the fader.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "on": {
+          "description": "The ON key of the send.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "AuxMasterSet": {
+      "description": "A change to one AUX master (M479): `aux_master` 1 … 4 and the keys that change. Why: the M479 face sends it.",
+      "type": "object",
+      "required": [
+        "aux_master"
+      ],
+      "properties": {
+        "aux_master": {
+          "description": "AUX 1 … 4.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "level_db": {
+          "description": "The level, dB (−60 = OFF … +10).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "on": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

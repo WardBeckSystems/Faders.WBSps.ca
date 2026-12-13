@@ -130,10 +130,12 @@ pub mod types;
 mod worker;
 #[cfg(test)]
 mod api_tests;
+pub mod body;
 pub use mix::{apply, aux_gain, fader_gain, fold, pan_law, send_live, sens_gain};
 pub use names::{after_inserts, group_ins_ret_flow, group_ins_send_flow, group_insert_module, group_send_flow, ins_ret_flow, ins_send_flow, insert_feed, insert_module, rack_out, send_flow};
 pub use plugin::plug;
 
+use body::{ChSet, FadersPost, GroupSet};
 use inserts::{link, Slot};
 use serde_json::{json, Map, Value};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -595,16 +597,6 @@ fn devices_of(r: &Rack) -> Vec<wbs_plugin::Device> {
     v
 }
 
-/// Reads the number `k` from a POST body and clamps it to `r`. Gives None when the key is not there.
-///
-/// Why: each number of a POST has a range, and a value that is not a number is an error.
-fn num(d: &Map<String, Value>, k: &str, r: [f64; 2]) -> Result<Option<f64>, String> {
-    match d.get(k) {
-        None => Ok(None),
-        Some(v) => v.as_f64().map(|x| Some(x.clamp(r[0], r[1]))).ok_or_else(|| format!("{k} must be a number ({} … {})", r[0], r[1])),
-    }
-}
-
 /// Tells if `v` is an output of the rack: a transmitter, a summing output or an insert send (wbs-faders-filt-<n>,
 /// -comp-<n>, -ins-<n>, -gfilt-<n>, -gcomp-<n>, -gins-<n>).
 ///
@@ -616,72 +608,59 @@ fn own_out(v: &str) -> bool {
         || (0..GROUPS).any(|g| (0..W).any(|w| Slot::Group(g).send(w) == v))
 }
 
-/// Applies a POST for one sub-group (`group`: 1 … 8): its flow, level, ON, M1, M2, inserts, or one AUX send.
+/// Applies a change to one send `x` (AUX n of a strip or a sub-group). Why: both have the same four sends.
+fn apply_aux(x: &mut Aux, level_db: Option<f64>, pre: Option<bool>, on: Option<bool>) {
+    if let Some(l) = level_db {
+        x.level_db = l;
+    }
+    if let Some(p) = pre {
+        x.pre = p;
+    }
+    if let Some(o) = on {
+        x.on = o;
+    }
+}
+
+/// Applies a POST for one sub-group: its flow, level, ON, M1, M2, inserts. A changed insert is wired or let go after
+/// the lock.
 ///
-/// Why: `post` sends each body with `group` here. A changed insert is wired or let go after the lock.
-fn post_group(d: &Map<String, Value>) -> Result<Value, String> {
-    let k = d.get("group").and_then(Value::as_u64).filter(|n| (1..=GROUPS as u64).contains(n)).ok_or("group must be 1 … 8")? as usize - 1;
-    let flow = match d.get("flow") {
-        None => None,
-        Some(v) => {
-            let v = v.as_str().ok_or("flow must be a flow id or \"\"")?.trim().to_string();
-            if own_out(&v) {
-                return Err(format!("sub-group {} cannot take the rack's own master or aux {v}", k + 1));
-            }
-            Some(v)
-        }
-    };
+/// Why: `post` sends each `GroupSet` here.
+fn post_group(b: GroupSet) {
+    let k = b.group - 1;
     let mut switched = Vec::new();
     {
         let mut r = lock(rack());
         let g = &mut r.groups[k];
-        if let Some(a) = d.get("aux") {
-            let j = a.as_u64().filter(|n| (1..=4).contains(n)).ok_or("aux must be 1 … 4")? as usize - 1;
-            let lvl = num(d, "level_db", AUX_RANGE)?;
-            let x = &mut g.aux[j];
-            if let Some(l) = lvl {
-                x.level_db = l;
+        if let Some(l) = b.level_db {
+            g.level_db = l;
+        }
+        for (v, s) in [(b.on, &mut g.on), (b.m1, &mut g.m1), (b.m2, &mut g.m2)] {
+            if let Some(v) = v {
+                *s = v;
             }
-            if let Some(p) = d.get("pre") {
-                x.pre = wbs_pyshim::truthy(p);
-            }
-            if let Some(o) = d.get("on") {
-                x.on = wbs_pyshim::truthy(o);
-            }
-        } else {
-            if let Some(l) = num(d, "level_db", FADER_RANGE)? {
-                g.level_db = l;
-            }
-            for (key, b) in [("on", &mut g.on), ("m1", &mut g.m1), ("m2", &mut g.m2)] {
-                if let Some(v) = d.get(key) {
-                    *b = wbs_pyshim::truthy(v);
+        }
+        for (w, v) in [b.filt, b.comp].into_iter().enumerate() {
+            if let Some(on) = v {
+                if g.ins[w] != on {
+                    g.ins[w] = on;
+                    switched.push((w, on));
                 }
             }
-            for (w, key) in INSERTS.iter().enumerate() {
-                if let Some(v) = d.get(*key) {
-                    let on = wbs_pyshim::truthy(v);
-                    if g.ins[w] != on {
-                        g.ins[w] = on;
-                        switched.push((w, on));
-                    }
-                }
+        }
+        if let Some(on) = b.ins {
+            if g.point != on {
+                g.point = on;
+                g.ins_label.clear();
+                switched.push((2, on));
             }
-            if let Some(v) = d.get("ins") {
-                let on = wbs_pyshim::truthy(v);
-                if g.point != on {
-                    g.point = on;
-                    g.ins_label.clear();
-                    switched.push((2, on));
-                }
-            }
-            if let Some(f) = flow {
-                if g.flow != f {
-                    g.flow = f;
-                    g.label.clear();
-                    g.channels = 0;
-                    g.peak.clear();
-                    REV.fetch_add(1, Ordering::AcqRel);
-                }
+        }
+        if let Some(f) = b.flow {
+            if g.flow != f {
+                g.flow = f;
+                g.label.clear();
+                g.channels = 0;
+                g.peak.clear();
+                REV.fetch_add(1, Ordering::AcqRel);
             }
         }
     }
@@ -691,142 +670,91 @@ fn post_group(d: &Map<String, Value>) -> Result<Value, String> {
     for (w, on) in switched {
         link(Slot::Group(k), w, on);
     }
-    save();
-    Ok(status())
+}
+
+/// Applies a POST for one strip: its flow, fader, PAN / PUSH / PICK, SENS, inserts, keys and SUB assigns. A changed
+/// insert is wired or let go after the lock.
+///
+/// Why: `post` sends each `ChSet` here.
+fn post_strip(b: ChSet) {
+    let k = b.ch - 1;
+    let ins = [b.filt, b.comp, b.ins];
+    let mut r = lock(rack());
+    let was: [bool; W] = std::array::from_fn(|w| Slot::Strip(k).wired(&r, w));
+    let s = &mut r.strips[k];
+    if let Some(f) = b.flow {
+        if s.flow != f {
+            s.flow = f;
+            s.label.clear();
+            s.peak.clear();
+            REV.fetch_add(1, Ordering::AcqRel);
+        }
+    }
+    if let Some(l) = b.level_db {
+        s.level_db = l;
+    }
+    if let Some(x) = b.sens_db {
+        s.sens_db = x;
+    }
+    let mut switched = false;
+    for (w, v) in ins.iter().enumerate() {
+        if let Some(on) = *v {
+            let cur = if w < 2 { &mut s.ins[w] } else { &mut s.point };
+            if *cur != on {
+                *cur = on;
+                switched = true;
+            }
+        }
+    }
+    if ins[2] == Some(false) {
+        s.ins_label.clear();
+    }
+    if switched {
+        REV.fetch_add(1, Ordering::AcqRel);
+    }
+    for (v, x) in [(b.pan, &mut s.pan), (b.push, &mut s.push), (b.pull, &mut s.pull)] {
+        if let Some(v) = v {
+            *x = v;
+        }
+    }
+    for (v, x) in [(b.on, &mut s.on), (b.solo, &mut s.solo), (b.m1, &mut s.m1), (b.m2, &mut s.m2)] {
+        if let Some(v) = v {
+            *x = v;
+        }
+    }
+    if let Some(x) = b.subs {
+        s.subs = x.applied(s.subs);
+    }
+    // Wire or let go each insert whose switch or assignment changed. A channel that gets a flow takes its inserts.
+    // A channel without a flow gives them back.
+    let now: [bool; W] = std::array::from_fn(|w| Slot::Strip(k).wired(&r, w));
+    drop(r);
+    for w in (0..W).filter(|&w| was[w] != now[w]) {
+        link(Slot::Strip(k), w, now[w]);
+    }
 }
 
 /// Applies POST /api/faders: one sub-group (`group`), one AUX master (`aux_master`), or one strip (`ch`) or one of its
 /// AUX sends (`ch` + `aux`). Saves, then gives the status.
 ///
-/// Why: the face, the parameters (IS-07, IS-12, the API card, LOGIC) and scripts change the rack through it.
+/// Why: the face, the parameters (IS-07, IS-12, the API card, LOGIC) and scripts change the rack through it. The body
+/// is read into its typed form first (body.rs), so the schema of the face holds every key that is read.
 pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
-    if d.contains_key("group") {
-        return post_group(d);
-    }
-    if let Some(a) = d.get("aux_master") {
-        let j = a.as_u64().filter(|n| (1..=4).contains(n)).ok_or("aux_master must be 1 … 4")? as usize - 1;
-        let lvl = num(d, "level_db", AUX_RANGE)?;
-        {
+    match body::parse(d)? {
+        FadersPost::Group(b) => post_group(b),
+        FadersPost::GroupAux(b) => apply_aux(&mut lock(rack()).groups[b.group - 1].aux[b.aux - 1], b.level_db, b.pre, b.on),
+        FadersPost::AuxMaster(b) => {
             let mut r = lock(rack());
-            let m = &mut r.aux_masters[j];
-            if let Some(l) = lvl {
+            let m = &mut r.aux_masters[b.aux_master - 1];
+            if let Some(l) = b.level_db {
                 m.level_db = l;
             }
-            if let Some(o) = d.get("on") {
-                m.on = wbs_pyshim::truthy(o);
+            if let Some(o) = b.on {
+                m.on = o;
             }
         }
-        save();
-        return Ok(status());
-    }
-    let k = d.get("ch").and_then(Value::as_u64).filter(|n| (1..=STRIPS as u64).contains(n)).ok_or(format!("ch must be 1 … {STRIPS}"))? as usize - 1;
-    let flow = match d.get("flow") {
-        None => None,
-        Some(v) => {
-            let v = v.as_str().ok_or("flow must be a flow id or \"\"")?.trim().to_string();
-            if own_out(&v) {
-                return Err(format!("channel {} cannot take the rack's own output {v}", k + 1));
-            }
-            Some(v)
-        }
-    };
-    if let Some(a) = d.get("aux") {
-        let j = a.as_u64().filter(|n| (1..=4).contains(n)).ok_or("aux must be 1 … 4")? as usize - 1;
-        let lvl = num(d, "level_db", AUX_RANGE)?;
-        let mut r = lock(rack());
-        let x = &mut r.strips[k].aux[j];
-        if let Some(l) = lvl {
-            x.level_db = l;
-        }
-        if let Some(p) = d.get("pre") {
-            x.pre = wbs_pyshim::truthy(p);
-        }
-        if let Some(o) = d.get("on") {
-            x.on = wbs_pyshim::truthy(o);
-        }
-    } else {
-        let lvl = num(d, "level_db", FADER_RANGE)?;
-        let pan = num(d, "pan", [-1.0, 1.0])?;
-        let push = num(d, "push", [-1.0, 1.0])?;
-        let pull = num(d, "pull", [-1.0, 1.0])?;
-        let sens = num(d, "sens_db", SENS_RANGE)?;
-        let ins: [Option<bool>; W] = std::array::from_fn(|w| d.get(if w < 2 { INSERTS[w] } else { "ins" }).map(wbs_pyshim::truthy));
-        let subs = match d.get("subs") {
-            None => None,
-            Some(v) => {
-                let mut s = lock(rack()).strips[k].subs;
-                // [bool ×8], or {"n": bool} for SUB n only (the parameter registry sets one key at a time).
-                if let Some(o) = v.as_object() {
-                    for (n, b) in o {
-                        let i = n.parse::<usize>().ok().filter(|n| (1..=SUBS).contains(n)).ok_or("subs {n: bool}: n is 1 … 8")?;
-                        s[i - 1] = wbs_pyshim::truthy(b);
-                    }
-                } else {
-                    let a = v.as_array().ok_or("subs must be [bool ×8] or {n: bool}")?;
-                    for (i, b) in a.iter().take(SUBS).enumerate() {
-                        s[i] = wbs_pyshim::truthy(b);
-                    }
-                }
-                Some(s)
-            }
-        };
-        let mut r = lock(rack());
-        let was: [bool; W] = std::array::from_fn(|w| Slot::Strip(k).wired(&r, w));
-        let s = &mut r.strips[k];
-        if let Some(f) = flow {
-            if s.flow != f {
-                s.flow = f;
-                s.label.clear();
-                s.peak.clear();
-                REV.fetch_add(1, Ordering::AcqRel);
-            }
-        }
-        if let Some(l) = lvl {
-            s.level_db = l;
-        }
-        if let Some(x) = sens {
-            s.sens_db = x;
-        }
-        let mut switched = Vec::new();
-        for (w, v) in ins.iter().enumerate() {
-            if let Some(on) = *v {
-                let cur = if w < 2 { &mut s.ins[w] } else { &mut s.point };
-                if *cur != on {
-                    *cur = on;
-                    switched.push((w, on));
-                }
-            }
-        }
-        if ins[2] == Some(false) {
-            s.ins_label.clear();
-        }
-        if !switched.is_empty() {
-            REV.fetch_add(1, Ordering::AcqRel);
-        }
-        if let Some(p) = pan {
-            s.pan = p;
-        }
-        if let Some(p) = push {
-            s.push = p;
-        }
-        if let Some(p) = pull {
-            s.pull = p;
-        }
-        for (key, b) in [("on", &mut s.on), ("solo", &mut s.solo), ("m1", &mut s.m1), ("m2", &mut s.m2)] {
-            if let Some(v) = d.get(key) {
-                *b = wbs_pyshim::truthy(v);
-            }
-        }
-        if let Some(x) = subs {
-            s.subs = x;
-        }
-        // Wire or let go each insert whose switch or assignment changed. A channel that gets a flow takes its inserts.
-        // A channel without a flow gives them back.
-        let now: [bool; W] = std::array::from_fn(|w| Slot::Strip(k).wired(&r, w));
-        drop(r);
-        for w in (0..W).filter(|&w| was[w] != now[w]) {
-            link(Slot::Strip(k), w, now[w]);
-        }
+        FadersPost::ChAux(b) => apply_aux(&mut lock(rack()).strips[b.ch - 1].aux[b.aux - 1], b.level_db, b.pre, b.on),
+        FadersPost::Ch(b) => post_strip(b),
     }
     save();
     Ok(status())
