@@ -4,7 +4,7 @@
 //! Why a separate file: the save and the restore are one job, apart from the API and the mix. lib.rs calls `save`
 //! after each POST and `restore` from `start`.
 
-use crate::{own_out, rack, Aux, AuxMaster, Group, Strip, AUX_RANGE, FADER_RANGE, SENS_RANGE, SUBS};
+use crate::{own_out, rack, Aux, AuxMaster, Group, Strip, AUX_MASTER0, AUX_RANGE, FADER_RANGE, SENS_RANGE, SUBS};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use wbs_rackio::lock;
@@ -14,15 +14,70 @@ fn file() -> PathBuf {
     wbs_log::log_path().with_file_name("faders.json")
 }
 
+/// Gives a send as faders.json keeps it. Why: the strips and the groups have the same four sends.
+fn aux_json(a: &Aux) -> Value {
+    json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})
+}
+
+/// Gives a strip as faders.json keeps it, with each value. Why: `save` writes it, less the defaults.
+fn strip_json(s: &Strip) -> Value {
+    json!({"flow": s.flow, "sens_db": s.sens_db, "filt": s.ins[0], "comp": s.ins[1], "ins": s.point, "level_db": s.level_db, "pan": s.pan, "push": s.push, "pull": s.pull, "on": s.on, "solo": s.solo, "m1": s.m1, "m2": s.m2,
+        "subs": s.subs, "aux": s.aux.iter().map(aux_json).collect::<Vec<_>>()})
+}
+
+/// Gives a sub-group as faders.json keeps it, with each value. Why: `save` writes it, less the defaults.
+fn group_json(g: &Group) -> Value {
+    json!({"flow": g.flow, "filt": g.ins[0], "comp": g.ins[1], "ins": g.point, "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
+        "aux": g.aux.iter().map(aux_json).collect::<Vec<_>>()})
+}
+
+/// Gives an AUX master as faders.json keeps it. Why: `save` writes it, less the defaults.
+fn master_json(a: &AuxMaster) -> Value {
+    json!({"level_db": a.level_db, "on": a.on})
+}
+
+/// Removes from `v` each key whose value is the same as in `d`. In a list of sends, a send as new becomes `{}`, so
+/// that the others keep their place. A list where each send is as new goes away.
+///
+/// Why: faders.json goes into the whole-console .WBS file (XTM issue #89). 48 strips with the same default sends
+/// repeated them in the file. `load_into` and `load_groups` read a missing key as its default.
+fn prune(v: Value, d: &Value) -> Value {
+    let (Value::Object(mut o), Value::Object(d)) = (v, d) else { return Value::Null };
+    o.retain(|k, x| d.get(k) != Some(x));
+    if let (Some(Value::Array(a)), Some(Value::Array(da))) = (o.get_mut("aux"), d.get("aux")) {
+        for (x, dx) in a.iter_mut().zip(da) {
+            *x = prune(std::mem::take(x), dx);
+        }
+    }
+    Value::Object(o)
+}
+
+/// Gives the list `xs` as faders.json keeps it: each item less its defaults (`{}` when it is as new), without the
+/// items as new at the end. Why: a missing item at the end reads back as new (`restore` runs on a new rack).
+fn pruned_list<T>(xs: &[T], to: fn(&T) -> Value, d: &Value) -> Vec<Value> {
+    let mut out: Vec<Value> = xs.iter().map(|x| prune(to(x), d)).collect();
+    while out.last().is_some_and(|x| x.as_object().is_some_and(|o| o.is_empty())) {
+        out.pop();
+    }
+    out
+}
+
+/// Gives the settings of the rack as faders.json keeps them: only what differs from a new rack.
+///
+/// Why: `save` writes it. The tests read it back with `load_into` and `load_groups`.
+pub(crate) fn saved(strips: &[Strip], groups: &[Group], masters: &[AuxMaster]) -> Value {
+    json!({
+        "channels": pruned_list(strips, strip_json, &strip_json(&Strip::new())),
+        "aux_masters": pruned_list(masters, master_json, &master_json(&AUX_MASTER0)),
+        "groups": pruned_list(groups, group_json, &group_json(&Group::new())),
+    })
+}
+
 /// Writes the settings of the rack to faders.json. Why: the rack must come back the same after a restart.
 pub(crate) fn save() {
     let v = {
         let r = lock(rack());
-        json!({"channels": r.strips.iter().map(|s| json!({"flow": s.flow, "sens_db": s.sens_db, "filt": s.ins[0], "comp": s.ins[1], "ins": s.point, "level_db": s.level_db, "pan": s.pan, "push": s.push, "pull": s.pull, "on": s.on, "solo": s.solo, "m1": s.m1, "m2": s.m2,
-            "subs": s.subs, "aux": s.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>()})).collect::<Vec<_>>(),
-            "aux_masters": r.aux_masters.iter().map(|a| json!({"level_db": a.level_db, "on": a.on})).collect::<Vec<_>>(),
-            "groups": r.groups.iter().map(|g| json!({"flow": g.flow, "filt": g.ins[0], "comp": g.ins[1], "ins": g.point, "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
-                "aux": g.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>()})).collect::<Vec<_>>()})
+        saved(&r.strips, &r.groups, &r.aux_masters)
     };
     let f = file();
     if let Some(d) = f.parent() {
@@ -105,5 +160,59 @@ pub(crate) fn load_into(v: &Value, strips: &mut [Strip]) {
                 s.aux[j] = Aux { level_db: f(y, "level_db", AUX_RANGE[0]).clamp(AUX_RANGE[0], AUX_RANGE[1]), pre: b(y, "pre", false), on: b(y, "on", true) };
             }
         }
+    }
+}
+
+/// The unit tests of the save: only what differs from a new rack, and it reads back the same.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{GROUPS, STRIPS};
+
+    /// Checks that a new rack saves nothing, and that a changed rack reads back the same.
+    #[test]
+    fn saved_keeps_only_changes() {
+        let (strips, groups) = (vec![Strip::new(); STRIPS], vec![Group::new(); GROUPS]);
+        let masters = [AUX_MASTER0; 4];
+        assert_eq!(saved(&strips, &groups, &masters), json!({"channels": [], "aux_masters": [], "groups": []}), "a new rack saves nothing");
+        let (mut s2, mut g2, mut m2) = (strips.clone(), groups.clone(), masters);
+        s2[3].flow = "x".into();
+        s2[3].aux[2].level_db = -6.0;
+        s2[3].subs[1] = true;
+        s2[0].solo = true;
+        g2[1].ins = [false, true];
+        m2[2].on = false;
+        let v = saved(&s2, &g2, &m2);
+        assert_eq!(v["channels"].as_array().unwrap().len(), 4, "no strips as new at the end: {v}");
+        assert_eq!(v["channels"][3]["aux"], json!([{}, {}, {"level_db": -6.0}, {}]), "the other sends keep their place");
+        assert_eq!(v["channels"][1], json!({}));
+        let (mut s3, mut g3) = (strips.clone(), groups.clone());
+        load_into(&v, &mut s3);
+        load_groups(&v, &mut g3);
+        assert_eq!(saved(&s3, &g3, &m2), v, "reads back the same");
+    }
+
+    /// Checks that each default of the save is the default of the load: a strip and a group with no keys read as new.
+    #[test]
+    fn missing_keys_read_as_new() {
+        let mut s = vec![Strip::new()];
+        s[0].sens_db = 5.0;
+        s[0].ins = [false, true];
+        s[0].point = true;
+        s[0].on = false;
+        s[0].m1 = false;
+        s[0].pan = 0.5;
+        let mut g = vec![Group::new()];
+        g[0].ins = [false, false];
+        g[0].level_db = -9.0;
+        g[0].on = false;
+        let v = json!({"channels": [{}], "groups": [{}]});
+        load_into(&v, &mut s);
+        load_groups(&v, &mut g);
+        assert_eq!(strip_json(&s[0]), strip_json(&Strip::new()));
+        assert_eq!(group_json(&g[0]), group_json(&Group::new()));
+        let mut a = vec![Strip::new()];
+        load_into(&json!({"channels": [{"aux": [{}, {}, {}, {}]}]}), &mut a);
+        assert_eq!(strip_json(&a[0]), strip_json(&Strip::new()), "a send `{{}}` reads as new");
     }
 }

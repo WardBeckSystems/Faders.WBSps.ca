@@ -407,7 +407,7 @@ impl AuxMaster {
     }
 }
 /// The AUX master at the start: 0 dB, ON.
-const AUX_MASTER0: AuxMaster = AuxMaster { level_db: 0.0, on: true };
+pub(crate) const AUX_MASTER0: AuxMaster = AuxMaster { level_db: 0.0, on: true };
 
 /// The state of the whole rack. Why: the API, the save, the inserts and the worker share it under one lock.
 struct Rack {
