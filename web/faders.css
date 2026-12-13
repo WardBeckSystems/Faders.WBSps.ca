@@ -200,8 +200,12 @@ html.xtm-console-stacked #fadersStage .mf-fm > .mf-pg { right: 0; }
    whole height of the body on the left, the meter at the foot on the right (user, 2026-12-10) */
 .sg-mod .sg-top { margin: 0 0 2px; justify-content: center; gap: 10px; }
 .sg-fm { flex: 1 1 auto; min-height: 260px; --sg-col: 58px; }
+/* M1 · M2 on the left over the fader, the AUXes up beside them from the M1 · M2 row down (user, 2026-12-13:
+   "move the M12 to the left and the aux knobs upward") */
+.sg-mod .sg-page { --sg-col: 58px; --sg-winks-h: 30px; }
+.sg-mod .sg-page > .mf-winks { align-self: stretch; justify-content: start; margin-right: var(--sg-col); min-height: var(--sg-winks-h); }
 .sg-fm > .mf-pg { right: max(var(--strip-vu-room, 0px), var(--sg-col)); }
-.sg-fm > .sg-auxes { position: absolute; top: 0; right: 0; z-index: 2; width: max(var(--sg-col), min(var(--strip-vu-w, 61px), 100%));
+.sg-fm > .sg-auxes { position: absolute; top: calc(-1 * (var(--sg-winks-h, 30px) + 6px)); right: 0; z-index: 2; width: max(var(--sg-col), min(var(--strip-vu-w, 61px), 100%));
   display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .sg-aux-hd { font: 800 0.5rem/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing: 0.08em; color: var(--wbs-ink, #e6eaee); }
 .sg-auxes .mf-aux { position: relative; grid-template-columns: 24px 28px; grid-template-rows: 14px 14px; gap: 1px 3px; }
