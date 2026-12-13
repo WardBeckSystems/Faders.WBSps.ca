@@ -813,7 +813,7 @@ pub fn start() {
     REV.fetch_add(1, Ordering::AcqRel);
     std::thread::Builder::new().name("faders".into()).spawn(worker).ok();
     // Wire the saved inserts (and the sends of the INSERT points) to their modules again, 2 s later, when the racks are up.
-    std::thread::spawn(|| {
+    wbs_plugin::spawn_named("faders-inserts", || {
         std::thread::sleep(Duration::from_secs(2));
         let on: Vec<(Slot, usize)> = {
             let r = lock(rack());
