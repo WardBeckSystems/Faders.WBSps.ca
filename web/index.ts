@@ -250,10 +250,17 @@ export class FadersView {
     this.stamp = -1;
     // The key that was just pushed continues its wink where it was (faders.css .mf-wink-now).
     const w = this.winked, t = w ? performance.now() - w.at : 1e9;
-    if (w && t < 600) {
-      const el = this.el.querySelector<HTMLElement>(`[data-mf-mod="${w.n}"] .mf-wink[data-mf-key="${w.k}"]`);
-      if (el) { el.classList.add('mf-wink-now'); el.style.setProperty('--wink-t', `${-t}ms`); }
-    } else this.winked = null;
+    const el = w && t < 600 ? this.el.querySelector<HTMLElement>(`[data-mf-mod="${w.n}"] .mf-wink[data-mf-key="${w.k}"]`) : null;
+    if (!el) this.winked = null;
+    // A key updated in place keeps its classes (rack-patch.ts, #43): take the wink off the keys that are done.
+    this.el.querySelectorAll<HTMLElement>('.mf-wink-now').forEach((k) => { if (k !== el) { k.classList.remove('mf-wink-now'); delete k.dataset.winkAt; } });
+    if (el && w && el.dataset.winkAt !== String(w.at)) {
+      // A new push of a key that kept its element: start its wink again.
+      if (el.classList.contains('mf-wink-now')) { el.classList.remove('mf-wink-now'); void el.offsetWidth; }
+      el.dataset.winkAt = String(w.at);
+      el.classList.add('mf-wink-now');
+      el.style.setProperty('--wink-t', `${-t}ms`);
+    }
   }
   /** The wink key that was pushed last, and when. */
   private winked: { n: number; k: string; at: number } | null = null;
