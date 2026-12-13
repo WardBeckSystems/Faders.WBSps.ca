@@ -25,6 +25,17 @@ import { editTape, tapeBusy } from '../../src/modules/masking-tape';
 import { micPanelHtml, paintMicPanel, micClick, loadMics, anyMic } from './mic-panel';
 import { channelsHtml, channelsClick, consoleViews, bankOf, BANK } from '../../src/modules/channels-bank';
 
+/**
+ * Gives the empty panel of a module: its own opening tag (classes, data-mf-mod, the rack break, the label), no inside.
+ *
+ * Why: the rack places and sizes a module by its tag (src/app/rack-ratio.ts reads its classes and --rack-units), so
+ * the panel takes the same place and the same tab as the module that will replace it (XTM.WBSps.ca#39).
+ */
+function shellOf(mod: string): string {
+  const open = mod.slice(0, mod.indexOf('>') + 1);
+  return `${open.replace(/^<section /, '<section data-mf-shell ')}</section>`;
+}
+
 /** The FADERS or FADER ROUTE rack view. Why: the XTM mounts one view for each rack. */
 export class FadersView {
   /** The channels turned to the other page (FADER here, ROUTE in the ROUTE rack). */
@@ -237,8 +248,12 @@ export class FadersView {
     // A channel on a new source: a new tape on the old one (tape-stack.ts stackSource).
     if (faders.online) for (let i = 1; i <= CHANNELS; i++) stackSource(faders.ch(i));
     // Each FADERS bank ends with its CHANNELS module (Channels.WBSps.ca), in the space that its rack of ten has.
-    const mods = Array.from({ length: CHANNELS }, (_, i) => m470fHtml(i + 1, this.routeRack !== this.route.has(i + 1))
-      + (((i + 1) % BANK === 0 || i + 1 === CHANNELS) ? channelsHtml(bankOf(i + 1), this.routeRack ? consoleViews('fadersroute') : []) : '')).join('');
+    // A bank not shown yet is its modules' empty panels (shellOf): the strips are built when their tab first shows.
+    const mods = Array.from({ length: CHANNELS }, (_, i) => {
+      const n = i + 1, mod = m470fHtml(n, this.routeRack !== this.route.has(n));
+      return (this.drawn.has(bankOf(n)) ? mod : shellOf(mod))
+        + ((n % BANK === 0 || n === CHANNELS) ? channelsHtml(bankOf(n), this.routeRack ? consoleViews('fadersroute') : []) : '');
+    }).join('');
     // The same rack as the last time (the poll of a placement asks each second): build nothing (#66, a trace 2026-12-11:
     // the whole rack was built and fitted again at each poll, approx. 0.3 s each time).
     const html = `<div class="wbs-bay mf-bay">${mods}</div>`;
@@ -262,6 +277,30 @@ export class FadersView {
       el.style.setProperty('--wink-t', `${-t}ms`);
     }
   }
+  /**
+   * The banks whose strips are built. The others are empty panels (shellOf) until their tab shows (drawShown).
+   *
+   * Why: XTM.WBSps.ca#39. One bank of 8 strips shows at a time, and each strip is about 210 elements: the 40 strips
+   * of the other banks were 8,400 of the 16,500 elements at launch.
+   */
+  private drawn = new Set<number>([bankOf(1)]);
+
+  /**
+   * Builds the strips of a bank whose empty panels are now on the shown tab. The paint loop calls it in each frame.
+   *
+   * Why: the rack (src/app/rack-ratio.ts) puts .rack-spill on the modules of the tabs that do not show. An empty panel
+   * without it is on screen, so its bank is built now (the panel has the module's place and width, so nothing moves).
+   */
+  private drawShown(): void {
+    if (this.mic !== null || !this.el.classList.contains('rack-fitted')) return; // before the first fit no tab is known
+    let more = false;
+    this.el.querySelectorAll<HTMLElement>('[data-mf-shell]:not(.rack-spill)').forEach((m) => {
+      const b = bankOf(+m.dataset.mfMod!);
+      if (!this.drawn.has(b)) { this.drawn.add(b); more = true; }
+    });
+    if (more) this.render();
+  }
+
   /** The wink key that was pushed last, and when. */
   private winked: { n: number; k: string; at: number } | null = null;
   /** The HTML of the rack at the last build. */
@@ -276,6 +315,7 @@ export class FadersView {
    * Why: the values change at each poll and on the map. A paint is faster than a new build of the rack.
    */
   private paint(): void {
+    this.drawShown();
     // The levels of the placement as they move (dragged on the map): the caps follow, but not the cap in the hand.
     // Each value is as the TAP has it, so that two windows on one TAP show the same (user, 2026-12-09: "say i have two
     // windows... and one local core... they should be mirrored no?"): caps, PAN / PUSH, PICK, SENS and the AUX knobs.
