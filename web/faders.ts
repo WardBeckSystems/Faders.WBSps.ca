@@ -25,13 +25,14 @@ import { tapBase } from '../../src/core/tap-base';
 const DAEMON = tapBase();
 
 /**
- * The types of GET /api/faders: Aux, FaderCh, Group, AuxMaster, Bus, Buses, SumOut, OutBus and the reply, Faders.
+ * The types of GET /api/faders: Aux, FaderCh, Group, AuxMaster, Bus, Buses, SumOut, OutBus and the reply, Faders; and
+ * of the POST body, FadersPost.
  *
- * Why: they come from the Rust structs of the TAP (rust/src/types.rs → rust/schema/faders.schema.json →
+ * Why: they come from the Rust structs of the TAP (rust/src/types.rs and body.rs → rust/schema/faders*.schema.json →
  * tools/gen-types.mjs of the XTM → api-types.ts). A field renamed in Rust then fails the type check here (#22).
  */
-export type { Aux, FaderCh, Group, AuxMaster, Bus, Buses, SumOut, OutBus, Faders } from './api-types';
-import type { Aux, Bus, FaderCh, Faders, Group } from './api-types';
+export type { Aux, FaderCh, Group, AuxMaster, Bus, Buses, SumOut, OutBus, Faders, FadersPost } from './api-types';
+import type { Aux, Bus, FaderCh, Faders, FadersPost, Group } from './api-types';
 /** An INSERT return: the ROUTER destination INS CH n / INS SG n (apps/router of the TAP, out 13 … 44). `inputs`: what
  *  is routed there. `channels` > 0 while its flow runs (no flow while nothing is routed). */
 export interface InsReturn { flow: string; label: string; inputs: string[]; channels: number }
@@ -203,29 +204,28 @@ class FadersClient {
   }
 
   /** Sends a change ({ch, …}, {ch, aux, …}, {group, …}, {group, aux, …} or {aux_master, …}) and shows it at once.
-   *  Why: the face must not wait for the next poll. */
-  set(body: Record<string, unknown>): void {
+   *  Why: the face must not wait for the next poll. The body's type (FadersPost) comes from the Rust POST body (#22). */
+  set(body: FadersPost): void {
     if (!this.online) return;
-    if (body.aux_master !== undefined) {
-      const m = this.s.aux_masters[(body.aux_master as number) - 1];
+    const post = () => void fetch(`${DAEMON}/api/faders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+    if ('aux_master' in body) {
+      const m = this.s.aux_masters[body.aux_master - 1];
       if (!m) return; // A TAP without the M479 masters.
       { const { aux_master: _m, ...rest } = body; Object.assign(m, rest); }
       this.stamp++;
-      void fetch(`${DAEMON}/api/faders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+      post();
       return;
     }
-    const c: { aux: Aux[] } | undefined = body.group !== undefined ? this.s.groups.find((x) => x.group === body.group) : this.s.channels.find((x) => x.ch === body.ch);
+    const c: { aux: Aux[] } | undefined = 'group' in body ? this.s.groups.find((x) => x.group === body.group) : this.s.channels.find((x) => x.ch === body.ch);
     // Send only what this TAP has. An older TAP (12 channels, no sub-groups) answers 500 to the rest, and a drag sends one each frame.
     if (!c) return;
-    {
-      if (typeof body.aux === 'number') {
-        const { ch: _c, group: _g, aux: _a, ...rest } = body;
-        Object.assign(c.aux[(body.aux as number) - 1], rest);
-      } else Object.assign(c, body);
-    }
+    if ('aux' in body) {
+      const { aux, ...rest } = body;
+      const { ch: _c, group: _g, ...keys } = rest as typeof rest & { ch?: number; group?: number };
+      Object.assign(c.aux[aux - 1], keys);
+    } else Object.assign(c, body);
     this.stamp++;
-    void fetch(`${DAEMON}/api/faders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .catch(() => {});
+    post();
   }
 }
 
