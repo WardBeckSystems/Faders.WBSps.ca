@@ -24,37 +24,19 @@ import { tapBase } from '../../src/core/tap-base';
 /** The address of the TAP. Why: the TAP does the mixing and keeps the state. */
 const DAEMON = tapBase();
 
-/** One AUX send of a strip or a sub-group. */
-export interface Aux { level_db: number; pre: boolean; on?: boolean }
-/** One channel as GET /api/faders gives it. Why: the M470F draws itself from it. */
-export interface FaderCh {
-  ch: number; stereo: boolean; flow: string; label: string; level_db: number; pan: number; on: boolean;
-  m1: boolean; m2: boolean; subs: boolean[]; aux: Aux[]; dbfs: number[]; solo?: boolean;
-  /** The SENSITIVITY trim of the input, dB. The EQ and COMPRESSOR inserts in (filtId / compId). */
-  sens_db?: number; filt?: boolean; comp?: boolean; filt_module?: string; comp_module?: string;
-  /** The INSERT point (after the COMPRESSOR, before the fader): in, its send, its ROUTER return (INS CH n), and what
-   *  comes back there ("" for nothing). */
-  ins?: boolean; ins_send?: string; ins_ret?: string; ins_label?: string;
-  /** PUSH, the depth: −1 closer … +1 away. PICK, the height (the field is still `pull`): −1 down … +1 up. */
-  push?: number; pull?: number;
-}
-/** One transmitter of the rack and its levels. */
-export interface Bus { flow: string; dbfs: number[] }
-/** An M473 sub-group: a flow of any width, its level and ON onto M1 / M2 (folded to stereo) and the four AUX. */
-export interface Group {
-  group: number; flow: string; label: string; channels: number; level_db: number; on: boolean; m1: boolean; m2: boolean; aux: Aux[]; dbfs: number[];
-  /** Its EQ and COMPRESSOR (M462B.31 … / M466.31 …), then the INSERT point (send, ROUTER return INS SG n, what comes back). */
-  filt?: boolean; comp?: boolean; filt_module?: string; comp_module?: string; ins?: boolean; ins_send?: string; ins_ret?: string; ins_label?: string;
-}
-/** An AUX master (M479). */
-export interface AuxMaster { level_db: number; on: boolean }
+/**
+ * The types of GET /api/faders: Aux, FaderCh, Group, AuxMaster, Bus, Buses, SumOut, OutBus and the reply, Faders.
+ *
+ * Why: they come from the Rust structs of the TAP (rust/src/types.rs → rust/schema/faders.schema.json →
+ * tools/gen-types.mjs of the XTM → api-types.ts). A field renamed in Rust then fails the type check here (#22).
+ */
+export type { Aux, FaderCh, Group, AuxMaster, Bus, Buses, SumOut, OutBus, Faders } from './api-types';
+import type { Aux, Bus, FaderCh, Faders, Group } from './api-types';
 /** An INSERT return: the ROUTER destination INS CH n / INS SG n (apps/router of the TAP, out 13 … 44). `inputs`: what
  *  is routed there. `channels` > 0 while its flow runs (no flow while nothing is routed). */
 export interface InsReturn { flow: string; label: string; inputs: string[]; channels: number }
 /** The owner of an INSERT return: a channel ('ch') or a sub-group ('sg'). */
 export type InsKind = 'ch' | 'sg';
-/** The reply of GET /api/faders. */
-export interface Faders { channels: FaderCh[]; groups: Group[]; aux_masters: AuxMaster[]; buses: { master: Bus; sub: Bus; aux: Bus }; error: string }
 
 /**
  * The number of channels: 48, six racks of eight (user, 2026-12-10: "I would like there to be 24 faders. 3 racks of 8";
@@ -118,19 +100,21 @@ export const OWN = ['wbs-faders-master', 'wbs-faders-sub', 'wbs-faders-aux'];
 
 /** Gives channel `ch` with the defaults of the TAP. Why: the face draws the rack before the first poll. */
 const freshCh = (ch: number): FaderCh => ({
-  ch, stereo: false, flow: '', label: '', level_db: 0, pan: 0, on: true, m1: true, m2: true,
-  subs: Array(SUBS).fill(false), aux: [0, 1, 2, 3].map(() => ({ level_db: AUX_OFF, pre: false })), dbfs: [],
+  ch, stereo: false, flow: '', label: '', sens_db: 0, filt: true, comp: false, filt_module: '', comp_module: '', ins: false, ins_send: '', ins_ret: '', ins_label: '',
+  level_db: 0, pan: 0, push: 0, pull: 0, on: true, solo: false, m1: true, m2: true,
+  subs: Array(SUBS).fill(false), aux: [0, 1, 2, 3].map(() => ({ level_db: AUX_OFF, pre: false, on: true })), dbfs: [],
 });
 /** Gives a bus without levels. */
 const freshBus = (flow: string): Bus => ({ flow, dbfs: [] });
 /** Gives sub-group `group` with the defaults of the TAP. */
 const freshGroup = (group: number): Group => ({
-  group, flow: '', label: '', channels: 0, level_db: 0, on: true, m1: true, m2: true, aux: [0, 1, 2, 3].map(() => ({ level_db: AUX_OFF, pre: false, on: true })), dbfs: [],
+  group, sub: group, flow: '', label: '', channels: 0, filt: true, comp: true, filt_module: '', comp_module: '', ins: false, ins_send: '', ins_ret: '', ins_label: '',
+  level_db: 0, on: true, m1: true, m2: true, aux: [0, 1, 2, 3].map(() => ({ level_db: AUX_OFF, pre: false, on: true })), dbfs: [],
 });
 
 /** The state of the console, its poll and its changes. Why: one client for all the racks of the console. */
 class FadersClient {
-  s: Faders = { channels: [], groups: [], aux_masters: [], buses: { master: freshBus(OWN[0]), sub: freshBus(OWN[1]), aux: freshBus(OWN[2]) }, error: '' };
+  s: Faders = { channels: [], groups: [], aux_masters: [], buses: { master: freshBus(OWN[0]), sub: freshBus(OWN[1]), aux: freshBus(OWN[2]) }, outs: [], error: '' };
   /** True when the last poll got an answer from the TAP. */
   online = false;
   /** Goes up by 1 at each new state. Why: the views paint only after a change. */
@@ -164,8 +148,8 @@ class FadersClient {
     if (this.busy) return;
     this.busy = true;
     try {
-      const d = await (await fetch(`${DAEMON}/api/faders`, { cache: 'no-store' })).json();
-      this.s = { channels: d.channels ?? [], groups: d.groups ?? [], aux_masters: d.aux_masters ?? [], buses: d.buses ?? this.s.buses, error: d.error ?? '' };
+      const d: Partial<Faders> = await (await fetch(`${DAEMON}/api/faders`, { cache: 'no-store' })).json();
+      this.s = { channels: d.channels ?? [], groups: d.groups ?? [], aux_masters: d.aux_masters ?? [], buses: d.buses ?? this.s.buses, outs: d.outs ?? [], error: d.error ?? '' };
       this.online = true;
       this.stamp++;
     } catch {
