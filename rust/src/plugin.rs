@@ -54,6 +54,11 @@ pub fn plug() {
 ///
 /// Why: the signal path view shows where the audio of a flow comes from. `hop_in` does the work on a status value.
 fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
+    // Why the test first: the signal map (XTM #25) asks each lookup for every flow of the Tap, and the status of the
+    // rack is large. Every flow of the rack starts with wbs-faders-.
+    if !flow.starts_with("wbs-faders-") {
+        return None;
+    }
     hop_in(&crate::status(), flow)
 }
 
@@ -92,7 +97,10 @@ fn hop_in(st: &Value, flow: &str) -> Option<wbs_plugin::path::Hop> {
                 } else if let Some(f) = g["flow"].as_str().filter(|f| !f.is_empty()) {
                     h = h.flow(f);
                 }
-                return Some(h.step(format!("M473 SUB-GROUP {n}: SUB {n} (+ its input) folded to stereo, {} INSERT send to {}", crate::INSERT_NAME[w], crate::group_insert_module(n - 1, w))));
+                let unfed = h.inputs.is_empty();
+                let h = h.step(format!("M473 SUB-GROUP {n}: SUB {n} (+ its input) folded to stereo, {} INSERT send to {}", crate::INSERT_NAME[w], crate::group_insert_module(n - 1, w)));
+                // No input on the sub-group: the send waits for one by design (idle on the signal map, XTM #25).
+                return Some(if unfed { h.idle() } else { h });
             }
             if let Some(n) = rest.strip_prefix(&format!("{kind}-")).and_then(|n| n.parse::<usize>().ok()).filter(|n| (1..=crate::STRIPS).contains(n)) {
                 let c = &st["channels"][n - 1];
@@ -178,7 +186,8 @@ fn hop_in(st: &Value, flow: &str) -> Option<wbs_plugin::path::Hop> {
         _ => "FADERS AUX 1-4",
     };
     if parts.is_empty() && talk.is_empty() {
-        return Some(h.step(format!("{out}: nothing assigned")));
+        // Nothing assigned: the bus waits for a strip by design (idle on the signal map, XTM #25).
+        return Some(h.step(format!("{out}: nothing assigned")).idle());
     }
     if !parts.is_empty() {
         h = h.step(parts.join("; "));
