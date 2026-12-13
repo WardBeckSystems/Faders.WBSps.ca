@@ -22,7 +22,7 @@ import { placement, placementLive, onPlacement, type PlaceLink } from '../../src
 import { onState } from '../../src/state/statebase';
 import { installPgDefs } from '../../src/modules/pg-fader';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
-import { micPanelHtml, paintMicPanel, micClick, loadMics, tickMic, micPress, anyMic } from './mic-panel';
+import { micPanelHtml, paintMicPanel, micClick, loadMics, anyMic } from './mic-panel';
 import { channelsHtml, channelsClick, consoleViews, bankOf, BANK } from '../../src/modules/channels-bank';
 
 /** The FADERS or FADER ROUTE rack view. Why: the XTM mounts one view for each rack. */
@@ -57,7 +57,7 @@ export class FadersView {
     window.addEventListener('hashchange', () => this.fromAddress());
     window.addEventListener('xtm-address', () => this.fromAddress());
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.mic !== null && this.el.offsetParent !== null) this.openMic(null); });
-    this.el.addEventListener('pointerdown', (e) => { if (this.mic === null || !micPress(e, this.el, this.mic)) this.hold(e); });
+    this.el.addEventListener('pointerdown', (e) => this.hold(e));
     this.el.addEventListener('change', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-mf-ch]');
       if (t) faders.set({ ch: +t.dataset.mfCh!, flow: t.value });
@@ -261,18 +261,13 @@ export class FadersView {
   /** A build was asked for while a fader was held (or the rack was hidden). */
   private owed = false;
 
-  /** The time of the last frame, ms. */
-  private lastFrame = 0;
   /**
-   * Paints each frame while the rack shows: the gooseneck, the caps and knobs (from the TAP and the placement), and the
+   * Paints each frame while the rack shows: the caps and knobs (from the TAP and the placement), and the
    * meters.
    *
    * Why: the values change at each poll and on the map. A paint is faster than a new build of the rack.
    */
   private paint(): void {
-    const now = performance.now();
-    if (this.mic !== null) tickMic(this.el, this.mic, this.lastFrame ? (now - this.lastFrame) / 1000 : 0);
-    this.lastFrame = now;
     // The levels of the placement as they move (dragged on the map): the caps follow, but not the cap in the hand.
     // Each value is as the TAP has it, so that two windows on one TAP show the same (user, 2026-12-09: "say i have two
     // windows... and one local core... they should be mirrored no?"): caps, PAN / PUSH, PICK, SENS and the AUX knobs.

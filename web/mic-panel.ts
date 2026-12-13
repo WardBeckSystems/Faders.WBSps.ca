@@ -20,7 +20,6 @@
 
 import { stepHtml, paintStep, stepScreenClick, type StepOpt } from '../../src/views/xtm/lib/dot-step';
 import { pcbOf } from '../../src/modules/deep-panel';
-import { gooseneckSvg, paintNeck, sagNeck, grabNeck } from './gooseneck';
 import { renderPatterns, BODIES, PATTERNS } from '../../src/modules/mic-drawings';
 
 /** Gives the SVG of `name` from a set of drawings. Why: the bodies and the patterns are found by their file names. */
@@ -89,8 +88,6 @@ export const patName = (p: string) => PAT_NAME[p] ?? p.toUpperCase();
 /** Gives the drawing of the mic in silk screen, with its pattern on it: the chosen pattern solid, the other patterns faint behind. */
 function drawing(n: number, m: (Mic & { pattern: string }) | null): string {
   if (!m) return '<div class="mic-none">PICK A MAKER AND MODEL</div>';
-  // A gooseneck is live: it sags, and the hand bends it (gooseneck.ts).
-  if (m.body === 'gooseneck') return gooseneckSvg(n, svgOf(PATTERNS, m.pattern));
   const body = svgOf(BODIES, m.body);
   if (!body) return '';
   const pats = [m.pattern, ...m.patterns.filter((p) => p !== m.pattern)].map((p) => svgOf(PATTERNS, p)).filter(Boolean);
@@ -102,7 +99,7 @@ function drawing(n: number, m: (Mic & { pattern: string }) | null): string {
  *  if there is no mic. */
 export function micTape(n: number): string {
   const m = micOf(n);
-  if (!m || m.body === 'gooseneck') return '';
+  if (!m) return '';
   const body = svgOf(BODIES, m.body), pat = svgOf(PATTERNS, m.pattern);
   if (!body) return '';
   return `<span class="mf-tape-mic" aria-hidden="true" title="${`${m.maker} ${m.model} · ${patName(m.pattern)}`.replace(/"/g, '&quot;')}">${(renderPatterns as (b: string, p: string[], o?: object) => string)(body, pat ? [pat] : [], { idPrefix: `mtape${n}` })}</span>`;
@@ -161,7 +158,6 @@ const ringsOf = (n: number, step: string): StepOpt[] => {
 /** Paints the screens with the mic of the channel. Call it after micPanelHtml. */
 export function paintMicPanel(el: HTMLElement, n: number): void {
   const c = CHOSEN[n], m = micOf(n);
-  paintNeck(el, n);
   for (const grp of el.querySelectorAll<HTMLElement>('.mic-set .dm-step')) {
     const step = grp.dataset.step!;
     if (grp.classList.contains('mic-ro')) {
@@ -176,14 +172,6 @@ export function paintMicPanel(el: HTMLElement, n: number): void {
   }
 }
 
-/** Lets a gooseneck sag in each frame while the rack shows (`dt`: seconds since the last frame). */
-export function tickMic(el: HTMLElement, n: number, dt: number): void {
-  if (sagNeck(n, Math.min(dt, 0.1))) paintNeck(el, n);
-}
-/** Handles a press on the mic boards: the hand takes a gooseneck. True if it did. */
-export function micPress(e: PointerEvent, el: HTMLElement, n: number): boolean {
-  return grabNeck(e, () => paintNeck(el, n));
-}
 
 /** Handles a click on the mic boards: a ring step or the list of a screen. True if the click was for the mic. */
 export function micClick(e: Event, n: number, redraw: () => void): boolean {

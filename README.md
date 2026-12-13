@@ -112,7 +112,6 @@ path, and the API card of the XTM names it.
 | `web/console-inserts.ts` | The CONSOLE EQ and SUMMING FX racks |
 | `web/strip-meter.ts` | The meter of a strip, by theme |
 | `web/mic-panel.ts` | The microphone of the M470R: the catalogue, the mic of each channel, the MIC and SET boards |
-| `web/gooseneck.ts` | The live gooseneck on the MIC board |
 | `web/faders.ts` | The state of the face: the poll of `GET /api/faders`, the INSERT returns of the router, and the `POST`s |
 | `web/faders.css` | The styles of the face |
 | `test/module-test.json` | The checks for `tools/module-test.mjs` (see [TEST.md](TEST.md)) |
