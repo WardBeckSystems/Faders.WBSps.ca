@@ -137,6 +137,8 @@ fn ensure_outs() -> [Arc<MxlFlow>; 3] {
 /// Why: the mix must run all the time, also while no face shows it. The first open input is the clock; without
 /// one, the wall clock is the clock (silence out).
 pub(crate) fn worker() {
+    // Real-time first: a 1 ms loop must not wait behind the load (Ward-Beck-Audio-Tap#34).
+    let _ = wbs_rackio::rt::promote(wbs_rackio::rt::PRIO);
     let mut rev = u64::MAX;
     let mut ins: Vec<In> = Vec::new();
     // The returns of the inserts (EQ, COMPRESSOR, INSERT): strip k, slot w at k * W + w; sub-group g at
