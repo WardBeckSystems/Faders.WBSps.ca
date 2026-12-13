@@ -4,6 +4,7 @@
 //!
 //! Why a separate file: the connection to the host is one job, apart from the rack (lib.rs). lib.rs re-exports `plug`.
 
+use serde_json::Value;
 use wbs_plugin::reply::loads_obj;
 use wbs_plugin::{json_reply, Plugin, RouteResult};
 
@@ -49,13 +50,19 @@ pub fn plug() {
     });
 }
 
-/// Gives the signal path of a flow of the rack (wbs_plugin::path): an insert send, or one of the three transmitters
-/// with each M470F that reaches the bus and its settings.
+/// Gives the signal path of a flow of the rack (wbs_plugin::path) from the state of the rack now.
 ///
-/// Why: the signal path view shows where the audio of a flow comes from.
+/// Why: the signal path view shows where the audio of a flow comes from. `hop_in` does the work on a status value.
 fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
+    hop_in(&crate::status(), flow)
+}
+
+/// Gives the signal path of a flow of the rack from the status `st` (GET /api/faders): an insert send, or one of the
+/// three transmitters with each M470F and M473 that reaches the bus and its settings, and (AUX) the INTERCOM talk.
+///
+/// Why: `hop` gives it the status now. The tests give their own status.
+fn hop_in(st: &Value, flow: &str) -> Option<wbs_plugin::path::Hop> {
     use wbs_plugin::path::Hop;
-    let st = crate::status();
     // An insert send: the input of the strip (or the output of the EQ, into the COMPRESSOR), after SENSITIVITY.
     if let Some(rest) = flow.strip_prefix("wbs-faders-") {
         // An INSERT point send: the strip or group after its EQ and COMPRESSOR, out to the ROUTER.
@@ -108,45 +115,61 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
         _ => return None,
     };
     let mut h = Hop::new();
-    let mut strips = Vec::new();
-    // SOLO in place: MASTER and SUB carry only the soloed strips (no change to AUX).
-    let solo = bus != "aux" && st["channels"].as_array()?.iter().any(|c| c["solo"].as_bool().unwrap_or(false));
+    let mut parts = Vec::new();
+    // SOLO in place: MASTER and SUB (and so the sub-groups) carry only the soloed strips. No change to AUX.
+    let any_solo = st["channels"].as_array()?.iter().any(|c| on(&c["solo"]));
+    let solo = bus != "aux" && any_solo;
     for c in st["channels"].as_array()? {
         let f = c["flow"].as_str().unwrap_or("");
-        if f.is_empty() || !c["on"].as_bool().unwrap_or(false) || (solo && !c["solo"].as_bool().unwrap_or(false)) {
+        if f.is_empty() || !on(&c["on"]) || (solo && !on(&c["solo"])) {
             continue;
         }
         let n = c["ch"].as_u64().unwrap_or(0);
-        let name = format!("M470F {} {n}", if c["stereo"].as_bool().unwrap_or(false) { "ST" } else { "CH" });
-        let lvl = c["level_db"].as_f64().unwrap_or(0.0);
-        let fader = if lvl <= crate::FADER_RANGE[0] { "fader OFF".to_string() } else { format!("fader {lvl:+.1} dB") };
+        let name = format!("M470F {} {n}", if on(&c["stereo"]) { "ST" } else { "CH" });
+        let fader = level(c["level_db"].as_f64().unwrap_or(0.0));
         let pan = c["pan"].as_f64().unwrap_or(0.0);
         let pan = if pan.abs() < 0.01 { "pan centre".to_string() } else { format!("pan {}{:.0}%", if pan < 0.0 { "L" } else { "R" }, pan.abs() * 100.0) };
         let what = match bus {
-            "master" => {
-                let m: Vec<&str> = [("m1", "MASTER 1 (L)"), ("m2", "MASTER 2 (R)")].iter().filter(|(k, _)| c[*k].as_bool().unwrap_or(false)).map(|(_, t)| *t).collect();
-                (!m.is_empty()).then(|| format!("{name}: {fader}, {pan}, CH ON, to {}", m.join(" and ")))
-            }
+            "master" => masters(c).map(|m| format!("{name}: {fader}, {pan}, CH ON, to {m}")),
             "sub" => {
-                let s: Vec<String> = c["subs"].as_array()?.iter().enumerate().filter(|(_, v)| v.as_bool().unwrap_or(false)).map(|(k, _)| (k + 1).to_string()).collect();
+                let s: Vec<String> = c["subs"].as_array()?.iter().enumerate().filter(|(_, v)| on(v)).map(|(k, _)| (k + 1).to_string()).collect();
                 (!s.is_empty()).then(|| format!("{name}: {fader}, {pan}, CH ON, to SUB {}", s.join(", ")))
             }
-            _ => {
-                let a: Vec<String> = c["aux"].as_array()?.iter().enumerate()
-                    .filter(|(_, a)| a["level_db"].as_f64().unwrap_or(-60.0) > -60.0)
-                    .map(|(k, a)| format!("AUX {} {:+.1} dB {}", k + 1, a["level_db"].as_f64().unwrap_or(0.0), if a["pre"].as_bool().unwrap_or(false) { "pre fader" } else { "post fader" }))
-                    .collect();
-                (!a.is_empty()).then(|| format!("{name}: {fader}, CH ON, {}", a.join(", ")))
-            }
+            _ => sends(c).map(|a| format!("{name}: {fader}, CH ON, {a}")),
         };
         if let Some(w) = what {
-            // After its inserts, the signal comes back from the COMPRESSOR or EQ module (their own hops give the rest).
-            let k = n as usize - 1;
-            let ins = [c["filt"].as_bool().unwrap_or(false), c["comp"].as_bool().unwrap_or(false)];
-            // The return of the INSERT point, while a signal comes back through the ROUTER.
-            let back = c["ins"].as_bool().unwrap_or(false) && !c["ins_label"].as_str().unwrap_or("").is_empty();
-            h = h.flow(if back { crate::ins_ret_flow(k) } else { crate::after_inserts(k, f, ins) });
-            strips.push(w);
+            h = h.flow(strip_out(c));
+            parts.push(w);
+        }
+    }
+    // The sub-groups (M473) onto MASTER and AUX (a group never goes onto the subs).
+    if bus != "sub" {
+        for (gi, g) in st["groups"].as_array()?.iter().enumerate() {
+            if !on(&g["on"]) {
+                continue;
+            }
+            let n = gi + 1;
+            let fader = level(g["level_db"].as_f64().unwrap_or(0.0));
+            let what = if bus == "master" { masters(g).map(|m| format!("M473 SUB-GROUP {n}: {fader}, ON, to {m}")) } else { sends(g).map(|a| format!("M473 SUB-GROUP {n}: {fader}, ON, {a}")) };
+            let Some(w) = what else { continue };
+            let ins = group_in(st, gi, any_solo);
+            if ins.is_empty() {
+                continue;
+            }
+            for f in ins {
+                h = h.flow(f);
+            }
+            parts.push(w);
+        }
+    }
+    // The INTERCOM talks into AUX n (COMS wbs-coms-aux<n>), before its M479.
+    let mut talk = Vec::new();
+    if bus == "aux" {
+        for (k, m) in st["aux_masters"].as_array()?.iter().enumerate() {
+            if on(&m["talk"]) {
+                h = h.flow(format!("wbs-coms-aux{}", k + 1));
+                talk.push(format!("INTERCOM talk into AUX {}", k + 1));
+            }
         }
     }
     let out = match bus {
@@ -154,10 +177,98 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
         "sub" => "FADERS SUB 1-8 (pairs 1/2, 3/4, 5/6, 7/8, the pan between them)",
         _ => "FADERS AUX 1-4",
     };
-    if strips.is_empty() {
+    if parts.is_empty() && talk.is_empty() {
         return Some(h.step(format!("{out}: nothing assigned")));
     }
-    Some(h.step(strips.join("; ")).step(format!("Summed onto {out}{}", if solo { " (SOLO: the soloed strips only)" } else { "" })))
+    if !parts.is_empty() {
+        h = h.step(parts.join("; "));
+    }
+    if !talk.is_empty() {
+        h = h.step(talk.join("; "));
+    }
+    // An AUX master (M479) that is OFF: its AUX is silent on the transmitter, as the face shows.
+    let off: Vec<String> = if bus == "aux" {
+        st["aux_masters"].as_array()?.iter().enumerate().filter(|(_, m)| !on(&m["on"]) || m["level_db"].as_f64().unwrap_or(0.0) <= crate::AUX_RANGE[0]).map(|(k, _)| (k + 1).to_string()).collect()
+    } else {
+        Vec::new()
+    };
+    let off = if off.is_empty() { String::new() } else { format!(" (M479 AUX {} OFF)", off.join(", ")) };
+    Some(h.step(format!("Summed onto {out}{}{off}", if solo { " (SOLO: the soloed strips only)" } else { "" })))
+}
+
+/// Tells if a JSON key is true. Why: the status keeps each switch as a JSON bool.
+fn on(v: &Value) -> bool {
+    v.as_bool().unwrap_or(false)
+}
+
+/// Gives the words of a fader or a group level: "fader OFF" at the bottom, else "fader −6.0 dB".
+/// Why: each step of the path tells the level.
+fn level(db: f64) -> String {
+    if db <= crate::FADER_RANGE[0] { "fader OFF".to_string() } else { format!("fader {db:+.1} dB") }
+}
+
+/// Gives the masters that a strip or a group goes to ("MASTER 1 (L) and MASTER 2 (R)"), or None.
+/// Why: the path of wbs-faders-master.
+fn masters(c: &Value) -> Option<String> {
+    let m: Vec<&str> = [("m1", "MASTER 1 (L)"), ("m2", "MASTER 2 (R)")].iter().filter(|(k, _)| on(&c[*k])).map(|(_, t)| *t).collect();
+    (!m.is_empty()).then(|| m.join(" and "))
+}
+
+/// Gives the live AUX sends of a strip or a group ("AUX 2 −6.0 dB post fader"), or None. A send is live by the same
+/// rule as the mix (`crate::send_live`): its ON key on and its level above off.
+///
+/// Why: the path of wbs-faders-aux names only the sends that the AUX bus hears (Faders.WBSps.ca#1).
+fn sends(c: &Value) -> Option<String> {
+    let a: Vec<String> = c["aux"]
+        .as_array()?
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| crate::send_live(on(&a["on"]), a["level_db"].as_f64().unwrap_or(crate::AUX_RANGE[0])))
+        .map(|(k, a)| format!("AUX {} {:+.1} dB {}", k + 1, a["level_db"].as_f64().unwrap_or(0.0), if on(&a["pre"]) { "pre fader" } else { "post fader" }))
+        .collect();
+    (!a.is_empty()).then(|| a.join(", "))
+}
+
+/// Gives the flow that carries a strip after its inserts: the INSERT point return while a signal comes back through
+/// the ROUTER, else the COMPRESSOR or EQ module, else its input.
+///
+/// Why: the path walks on from there (the hops of the modules give the rest).
+fn strip_out(c: &Value) -> String {
+    let k = (c["ch"].as_u64().unwrap_or(1) as usize).saturating_sub(1);
+    let ins = [on(&c["filt"]), on(&c["comp"])];
+    let back = on(&c["ins"]) && !c["ins_label"].as_str().unwrap_or("").is_empty();
+    if back { crate::ins_ret_flow(k) } else { crate::after_inserts(k, c["flow"].as_str().unwrap_or(""), ins) }
+}
+
+/// Gives the flows that feed sub-group `gi` (0-based) after its inserts. Empty: nothing feeds it (no flow patched,
+/// no strip with CH ON on its SUB).
+///
+/// - Its INSERT point return, or its COMPRESSOR or EQ module, while they are in (their hops give the rest).
+/// - Else its own flow and each strip on its SUB (after their inserts).
+///
+/// `any_solo`: a strip is soloed. Then only the soloed strips reach the subs.
+///
+/// Why: the sub-groups are on the path of MASTER and AUX.
+fn group_in(st: &Value, gi: usize, any_solo: bool) -> Vec<String> {
+    let g = &st["groups"][gi];
+    let own = g["flow"].as_str().filter(|f| !f.is_empty());
+    let strips: Vec<&Value> = st["channels"]
+        .as_array()
+        .map(|v| v.iter().filter(|c| on(&c["on"]) && on(&c["subs"][gi]) && !c["flow"].as_str().unwrap_or("").is_empty() && (!any_solo || on(&c["solo"]))).collect())
+        .unwrap_or_default();
+    if own.is_none() && strips.is_empty() {
+        return Vec::new();
+    }
+    if on(&g["ins"]) && !g["ins_label"].as_str().unwrap_or("").is_empty() {
+        return vec![crate::group_ins_ret_flow(gi)];
+    }
+    if on(&g["comp"]) {
+        return vec![crate::rack_out(&crate::group_insert_module(gi, 1))];
+    }
+    if on(&g["filt"]) {
+        return vec![crate::rack_out(&crate::group_insert_module(gi, 0))];
+    }
+    own.map(str::to_string).into_iter().chain(strips.into_iter().map(strip_out)).collect()
 }
 
 /// Gives each parameter of the rack for the registry (wbs_plugin::params): each strip (faders/<n>/…), its AUX sends
@@ -233,5 +344,83 @@ mod tests {
             };
             p.body(&probe).unwrap_or_else(|e| panic!("{e}"));
         }
+    }
+
+    /// A status with CH 1 (flow "in-1", CH ON, on MASTER 1 and 2, SUB 3) and the rest empty; eight sub-groups ON on
+    /// both masters with no flow; four AUX masters ON. Why: the path tests change it from here.
+    fn rack() -> serde_json::Value {
+        let aux = serde_json::json!(vec![serde_json::json!({"level_db": -60.0, "pre": false, "on": true}); 4]);
+        let mut ch: Vec<serde_json::Value> = (1..=crate::STRIPS)
+            .map(|n| serde_json::json!({"ch": n, "stereo": false, "flow": "", "on": true, "solo": false, "level_db": 0.0, "pan": 0.0, "m1": false, "m2": false, "subs": [false, false, false, false, false, false, false, false], "filt": false, "comp": false, "ins": false, "ins_label": "", "aux": aux}))
+            .collect();
+        ch[0]["flow"] = "in-1".into();
+        ch[0]["m1"] = true.into();
+        ch[0]["m2"] = true.into();
+        ch[0]["subs"][2] = true.into();
+        let groups: Vec<serde_json::Value> = (1..=crate::GROUPS)
+            .map(|n| serde_json::json!({"group": n, "flow": "", "on": true, "level_db": 0.0, "m1": true, "m2": true, "filt": false, "comp": false, "ins": false, "ins_label": "", "aux": aux}))
+            .collect();
+        serde_json::json!({"channels": ch, "groups": groups, "aux_masters": vec![serde_json::json!({"level_db": 0.0, "on": true, "talk": false}); 4]})
+    }
+
+    /// Gives the words of all the steps of a hop. Why: the tests look for names in them.
+    fn words(h: &wbs_plugin::path::Hop) -> String {
+        h.steps.join(" | ")
+    }
+
+    /// An AUX send with its ON key off is not on the path of wbs-faders-aux; with ON it is (Faders.WBSps.ca#1).
+    #[test]
+    fn an_aux_send_that_is_off_is_not_on_the_path() {
+        let mut st = rack();
+        st["channels"][0]["aux"][1] = serde_json::json!({"level_db": -6.0, "pre": false, "on": false});
+        let h = super::hop_in(&st, "wbs-faders-aux").unwrap();
+        assert!(!words(&h).contains("CH 1"), "{}", words(&h));
+        assert!(h.inputs.is_empty(), "{:?}", h.inputs);
+        st["channels"][0]["aux"][1]["on"] = true.into();
+        let h = super::hop_in(&st, "wbs-faders-aux").unwrap();
+        assert!(words(&h).contains("M470F CH 1: fader +0.0 dB, CH ON, AUX 2 -6.0 dB post fader"), "{}", words(&h));
+    }
+
+    /// A sub-group fed by a strip on its SUB is on the path of wbs-faders-master, with the strip's flow as its input;
+    /// a group with nothing feeding it is not.
+    #[test]
+    fn a_sub_group_is_on_the_master_path() {
+        let st = rack();
+        let h = super::hop_in(&st, "wbs-faders-master").unwrap();
+        let w = words(&h);
+        assert!(w.contains("M473 SUB-GROUP 3: fader +0.0 dB, ON, to MASTER 1 (L) and MASTER 2 (R)"), "{w}");
+        assert!(!w.contains("SUB-GROUP 1:") && !w.contains("SUB-GROUP 4:"), "empty groups are not listed: {w}");
+        assert_eq!(h.inputs.iter().filter(|i| **i == wbs_plugin::path::Input::Flow("in-1".into())).count(), 2, "CH 1 direct and through SUB 3");
+        // With its EQ in, the group comes back from its M462B.
+        let mut st = rack();
+        st["groups"][2]["filt"] = true.into();
+        let h = super::hop_in(&st, "wbs-faders-master").unwrap();
+        assert!(h.inputs.contains(&wbs_plugin::path::Input::Flow(crate::rack_out(&crate::group_insert_module(2, 0)))));
+    }
+
+    /// A live group AUX send and the INTERCOM talk are on the path of wbs-faders-aux; an AUX master that is OFF shows.
+    #[test]
+    fn group_sends_and_talk_are_on_the_aux_path() {
+        let mut st = rack();
+        st["groups"][2]["aux"][0] = serde_json::json!({"level_db": -3.0, "pre": true, "on": true});
+        st["aux_masters"][1]["talk"] = true.into();
+        st["aux_masters"][3]["on"] = false.into();
+        let h = super::hop_in(&st, "wbs-faders-aux").unwrap();
+        let w = words(&h);
+        assert!(w.contains("M473 SUB-GROUP 3: fader +0.0 dB, ON, AUX 1 -3.0 dB pre fader"), "{w}");
+        assert!(w.contains("INTERCOM talk into AUX 2"), "{w}");
+        assert!(w.contains("(M479 AUX 4 OFF)"), "{w}");
+        assert!(h.inputs.contains(&wbs_plugin::path::Input::Flow("wbs-coms-aux2".into())));
+        // The group send with its ON key off: gone.
+        st["groups"][2]["aux"][0]["on"] = false.into();
+        assert!(!words(&super::hop_in(&st, "wbs-faders-aux").unwrap()).contains("SUB-GROUP"));
+    }
+
+    /// The path and the mix share one rule for a live send.
+    #[test]
+    fn the_send_rule_is_the_mix_rule() {
+        assert!(crate::send_live(true, -6.0));
+        assert!(!crate::send_live(false, -6.0), "ON off");
+        assert!(!crate::send_live(true, crate::AUX_RANGE[0]), "at the bottom");
     }
 }

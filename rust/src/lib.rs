@@ -107,7 +107,7 @@
 //!   dbfs}}, outs: [{flow, label, bus: "sub"|"aux", n}] (the summing outputs now), error}
 //! - … groups: [{group, flow, label, channels, filt, comp, filt_module, comp_module, ins, ins_send, ins_ret,
 //!   ins_label, level_db, on, m1, m2, aux: [{level_db, pre, on}] ×4, dbfs: [channels]}] ×8
-//! - … aux_masters: [{level_db, on}] ×4
+//! - … aux_masters: [{level_db, on, talk (the INTERCOM talk wbs-coms-aux<n> is read)}] ×4
 //! - POST /api/faders: {ch: 1…48, flow?, sens_db?, filt?, comp?, ins?, level_db?, pan?, push?, pull?, on?, solo?, m1?,
 //!   m2?, subs?: [bool ×8] | {"n": bool}}
 //! - POST /api/faders: {ch: 1…48, aux: 1…4, level_db?, pre?, on?}
@@ -125,13 +125,13 @@ mod names;
 mod plugin;
 mod store;
 mod worker;
-pub use mix::{apply, aux_gain, fader_gain, fold, pan_law, sens_gain};
+pub use mix::{apply, aux_gain, fader_gain, fold, pan_law, send_live, sens_gain};
 pub use names::{after_inserts, group_ins_ret_flow, group_ins_send_flow, group_insert_module, group_send_flow, ins_ret_flow, ins_send_flow, insert_feed, insert_module, rack_out, send_flow};
 pub use plugin::plug;
 
 use inserts::{link, Slot};
 use serde_json::{json, Map, Value};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use store::{restore, save};
@@ -188,7 +188,7 @@ fn dyn_wanted(strips: &[Strip], groups: &[Group]) -> [bool; DYN] {
     let mut w = [false; DYN];
     for g in groups {
         for (a, x) in g.aux.iter().enumerate() {
-            w[SUBS + a] |= x.on && x.level_db > AUX_RANGE[0];
+            w[SUBS + a] |= x.live();
         }
     }
     for s in strips {
@@ -196,7 +196,7 @@ fn dyn_wanted(strips: &[Strip], groups: &[Group]) -> [bool; DYN] {
             w[k] |= *on;
         }
         for (a, x) in s.aux.iter().enumerate() {
-            w[SUBS + a] |= x.on && x.level_db > AUX_RANGE[0];
+            w[SUBS + a] |= x.live();
         }
     }
     w
@@ -212,6 +212,13 @@ pub struct Aux {
     pub level_db: f64,
     pub pre: bool,
     pub on: bool,
+}
+
+impl Aux {
+    /// Tells if the send reaches its AUX bus (`send_live`). Why: the mix and the summing outputs ask it.
+    pub fn live(&self) -> bool {
+        send_live(self.on, self.level_db)
+    }
 }
 
 /// The settings and the meter of one strip (one M470F channel).
@@ -306,7 +313,7 @@ impl Strip {
         }
         for (j, a) in self.aux.iter().enumerate() {
             let at = if a.pre { if self.on { 1.0 } else { 0.0 } } else { f };
-            c[AUX0 + j] = if a.on { aux_gain(a.level_db) * at } else { 0.0 };
+            c[AUX0 + j] = if a.live() { aux_gain(a.level_db) * at } else { 0.0 };
         }
         c
     }
@@ -360,7 +367,7 @@ impl Group {
         c[1] = if self.m2 { f } else { 0.0 };
         for (j, a) in self.aux.iter().enumerate() {
             let at = if a.pre { if self.on { 1.0 } else { 0.0 } } else { f };
-            c[AUX0 + j] = if a.on { aux_gain(a.level_db) * at } else { 0.0 };
+            c[AUX0 + j] = if a.live() { aux_gain(a.level_db) * at } else { 0.0 };
         }
         c
     }
@@ -419,6 +426,10 @@ fn rack() -> &'static Mutex<Rack> {
     S.get_or_init(|| Mutex::new(Rack { aux_masters: [AUX_MASTER0; 4], aux_g: [1.0; 4], strips: (0..STRIPS).map(|_| Strip::new()).collect(), groups: (0..GROUPS).map(|_| Group::new()).collect(), bus_peak: Default::default(), outs: Default::default(), dyn_outs: Default::default(), sends: (0..STRIPS + GROUPS).map(|_| Default::default()).collect(), error: String::new() }))
 }
 
+/// Which INTERCOM talk flows (wbs-coms-aux1 … 4) the worker reads now. Why: the signal path of the AUX lists only the
+/// talk that reaches the bus. The worker sets it; `status` gives it as `aux_masters[k].talk`.
+static TALK: [AtomicBool; 4] = [const { AtomicBool::new(false) }; 4];
+
 /// The revision of the flows and the inserts. Why: POST adds 1 at a change, and the worker then opens the new flows.
 static REV: AtomicU64 = AtomicU64::new(0);
 
@@ -470,7 +481,7 @@ pub fn status() -> Value {
                 "aux": g.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>(), "dbfs": d})
         })
         .collect();
-    let aux_masters: Vec<Value> = r.aux_masters.iter().map(|a| json!({"level_db": a.level_db, "on": a.on})).collect();
+    let aux_masters: Vec<Value> = r.aux_masters.iter().zip(&TALK).map(|(a, t)| json!({"level_db": a.level_db, "on": a.on, "talk": t.load(Ordering::Relaxed)})).collect();
     json!({"channels": channels, "groups": groups, "aux_masters": aux_masters, "buses": {"master": bus(0), "sub": bus(1), "aux": bus(2)}, "outs": outs, "error": r.error})
 }
 

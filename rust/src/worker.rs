@@ -6,7 +6,7 @@
 //! `worker` from `start`.
 
 use crate::inserts::{set_ins_label, Slot};
-use crate::{apply, dyn_out, dyn_wanted, fold, rack, sens_gain, stereo, Rack, GROUPS, INSERT_NAME, NC, OUTS, RAMP_S, RATE, REV, STRIPS, SUBS, W};
+use crate::{apply, dyn_out, dyn_wanted, fold, rack, sens_gain, stereo, Rack, GROUPS, INSERT_NAME, NC, OUTS, RAMP_S, RATE, REV, STRIPS, SUBS, TALK, W};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -168,6 +168,9 @@ pub(crate) fn worker() {
                     t.cursor = rd.head().unwrap_or(0);
                     t.r = Some(rd);
                 }
+            }
+            for (a, t) in talk.iter().enumerate() {
+                TALK[a].store(t.r.is_some(), Ordering::Relaxed);
             }
         }
         let now_rev = REV.load(Ordering::Acquire);
@@ -420,7 +423,7 @@ pub(crate) fn worker() {
             }
             // The talk of the INTERCOM into each AUX (before its master).
             for (a, t) in talk.iter_mut().enumerate() {
-                if t.replaced() { *t = In::new(&t.src.clone()); continue; }
+                if t.replaced() { *t = In::new(&t.src.clone()); TALK[a].store(false, Ordering::Relaxed); continue; }
                 if t.r.is_none() { continue; }
                 let got = t.avail().min(n);
                 if let Some(c) = t.take(got).into_iter().next() {

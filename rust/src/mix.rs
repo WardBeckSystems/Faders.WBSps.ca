@@ -21,6 +21,13 @@ pub fn fader_gain(db: f64) -> f64 {
 pub fn aux_gain(db: f64) -> f64 {
     if db <= AUX_RANGE[0] { 0.0 } else { 10f64.powf(db.min(AUX_RANGE[1]) / 20.0) }
 }
+/// Tells if an AUX send is live: its ON key is on and its level is above the bottom of `AUX_RANGE` (off).
+///
+/// Why: the mix (`Strip::coefs_with`, `Group::coefs`), the summing outputs (`dyn_wanted`) and the signal path
+/// (plugin.rs) use this one rule, so the path never names a send that the mix does not hear (Faders.WBSps.ca#1).
+pub fn send_live(on: bool, level_db: f64) -> bool {
+    on && level_db > AUX_RANGE[0]
+}
 /// Gives the constant-power pan law: (left, right), −3 dB each at the centre. Why: PAN of each strip.
 pub fn pan_law(pan: f64) -> (f64, f64) {
     let t = (pan.clamp(-1.0, 1.0) + 1.0) * std::f64::consts::FRAC_PI_4;
