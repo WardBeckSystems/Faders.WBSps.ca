@@ -243,3 +243,5 @@ html.xtm-console-stacked #fadersStage .mf-fm > .mf-pg { right: 0; }
 .mf-fm > .mf-solo .mf-key { width: 30px; height: 24px; }
 .mf-fm > .mf-solo ~ .mf-bars { top: 30px; }
 html.xtm-console-stacked #fadersStage .mf-fm > .mf-solo { position: static; }
+/* M470B: a bank renamed in place (channels.ts renameOnDblClick): the channels, then the name being typed */
+.mf-banks [data-bank-key] .mf-bank-edit { width: 7ch; min-width: 0; font: inherit; text-transform: uppercase; background: #060606; color: #ff3b2f; border: 1px solid #000; padding: 0 2px; }
