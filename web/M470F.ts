@@ -24,7 +24,7 @@
  */
 
 import { stripBars, stripVu } from './strip-meter';
-import { ELMA_KNOB, ELMA_GAIN } from '../../src/modules/elma-knob';
+import { ELMA_GAIN } from '../../src/modules/elma-knob';
 import { PG_CAP, pgCapAttr } from '../../src/modules/pg-fader';
 import { racks } from '../../src/audio/engine/racks';
 import { flowOptions } from '../../src/modules/flow-options';
@@ -41,7 +41,7 @@ export { names, tapeStack, setTapeStack, stackSource, STACK_MAX, type StackedTap
 
 /** Gives an Elma knob with its range input and its label. Why: PAN, PUSH and PICK use the same knob. */
 const knob = (c: FaderCh, k: string, v: number, min: number, max: number, rot: number, label: string, title: string) =>
-  `<div class="mf-pan-col"><div class="wr-pan mf-pan" style="--rot:${rot}deg">${ELMA_KNOB}
+  `<div class="mf-pan-col"><div class="wr-pan mf-pan" style="--rot:${rot}deg">${ELMA_GAIN}
       <input type="range" class="wr-mix-pan" data-mf="${k}" min="${min}" max="${max}" step="0.05" value="${v}" aria-label="${esc(`${c.ch} ${label}`)}" title="${esc(title)}"${faders.online ? '' : ' disabled'}></div>
     <span class="mf-lbl">${label}</span></div>`;
 
