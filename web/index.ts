@@ -247,12 +247,13 @@ export class FadersView {
     }
     // A channel on a new source: a new tape on the old one (tape-stack.ts stackSource).
     if (faders.online) for (let i = 1; i <= CHANNELS; i++) stackSource(faders.ch(i));
-    // Each FADERS bank ends with its CHANNELS module (Channels.WBSps.ca), in the space that its rack of ten has.
+    // Each FADERS bank ends with its CHANNELS module (Channels.WBSps.ca), in the space that its rack of ten has, with
+    // its ROUTE · EQ · FADER keys on every rack (user, 2026-12-13: "I want to see the faders and the EQ buttons there").
     // A bank not shown yet is its modules' empty panels (shellOf): the strips are built when their tab first shows.
     const mods = Array.from({ length: CHANNELS }, (_, i) => {
       const n = i + 1, mod = m470fHtml(n, this.routeRack !== this.route.has(n));
       return (this.drawn.has(bankOf(n)) ? mod : shellOf(mod))
-        + ((n % BANK === 0 || n === CHANNELS) ? channelsHtml(bankOf(n), this.routeRack ? consoleViews('fadersroute') : []) : '');
+        + ((n % BANK === 0 || n === CHANNELS) ? channelsHtml(bankOf(n), consoleViews(this.routeRack ? 'fadersroute' : 'faders')) : '');
     }).join('');
     // The same rack as the last time (the poll of a placement asks each second): build nothing (#66, a trace 2026-12-11:
     // the whole rack was built and fitted again at each poll, approx. 0.3 s each time).
