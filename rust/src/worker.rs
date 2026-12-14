@@ -307,10 +307,11 @@ pub(crate) fn worker() {
         {
             let mut r = lock(rack());
             let any_solo = r.strips.iter().any(|s| s.solo);
-            let Rack { strips, groups, sends, .. } = &mut *r;
+            let Rack { strips, groups, sends, gcas, .. } = &mut *r;
             for (k, blk) in blocks.iter().take(STRIPS).enumerate() {
                 let s = &mut strips[k];
-                let t = s.coefs_with(any_solo);
+                let gg = crate::gca_gain(gcas, s);
+                let t = s.coefs_gca(any_solo, gg);
                 if blk.is_empty() {
                     // No flow is assigned (or no audio comes): no DSP. The gains go to their targets for the next audio.
                     s.g = t;
@@ -364,7 +365,7 @@ pub(crate) fn worker() {
                 }
                 let l = &sig[0];
                 let rr = if w > 1 { &sig[1] } else { &sig[0] };
-                let f = s.post();
+                let f = s.post() * gg;
                 let metered: Vec<Vec<f32>> = if stereo(k) { vec![l.iter().map(|v| (v * f) as f32).collect(), rr.iter().map(|v| (v * f) as f32).collect()] } else { vec![l.iter().map(|v| (v * f) as f32).collect()] };
                 peaks(&metered, &mut s.peak);
                 apply(l, rr, &c, &mut buses);

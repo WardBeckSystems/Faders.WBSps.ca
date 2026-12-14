@@ -17,6 +17,9 @@
     },
     {
       "$ref": "#/definitions/AuxMasterSet"
+    },
+    {
+      "$ref": "#/definitions/GcaSet"
     }
   ],
   "definitions": {
@@ -97,6 +100,12 @@
               "$ref": "#/definitions/SubsSet"
             }
           ]
+        },
+        "gca": {
+          "description": "The GCA of the strip: 1 … 8, 0 for none.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
         }
       }
     },
@@ -249,6 +258,29 @@
         },
         "level_db": {
           "description": "The level, dB (−60 = OFF … +10).",
+          "type": "number",
+          "format": "double"
+        },
+        "on": {
+          "type": "boolean"
+        }
+      }
+    },
+    "GcaSet": {
+      "description": "A change to one GCA master (M470G): `gca` 1 … 8 and the keys that change. Why: the GCA rack sends it.",
+      "type": "object",
+      "required": [
+        "gca"
+      ],
+      "properties": {
+        "gca": {
+          "description": "GCA 1 … 8.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "level_db": {
+          "description": "The level, dB (−80 = OFF … 0).",
           "type": "number",
           "format": "double"
         },

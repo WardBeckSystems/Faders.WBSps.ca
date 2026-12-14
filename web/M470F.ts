@@ -85,8 +85,10 @@ function faderPage(c: FaderCh): string {
     <!-- CH ON to the left of the BAL / PAN knob, the knob still centred (user, 2026-12-08: "CH ON should be beside to
          the left of the BAL knob on the 470F") -->
     <div class="mf-pan-row">
-    <!-- SOLO beside CH ON (user, 2026-12-09: "move solo beside ch on") -->
-    <div class="mf-on-solo">${chOn(c)}${key('data-mf-key="solo"', !!c.solo, 'amber', 'SOLO', 'SOLO: while any channel is soloed, the masters and subs carry only the soloed ones')}</div>
+    <!-- CH ON left of the three knobs, as big as it can be; the knobs on the right; SOLO above the VU (user, 2026-12-13:
+         "the 3 knobs should be moved to the right. Then The channel on should be on the left of the 3 as big as
+         possible. then the solo button boes above the VU meter") -->
+    <div class="mf-on-solo">${chOn(c)}</div>
     <!-- three knobs (user, 2026-12-09: "pan is left to right.... we need push that is depth far and near then LIFT this
          is height of the sound", "3 knobs", "PAN PUSH and not lift PULL", "and pull up and pull down", "push away", "closer and
          away"): PAN and PUSH where the placement's position n stands, PICK its height (was PULL, 2026-12-10) -->
@@ -97,6 +99,7 @@ function faderPage(c: FaderCh): string {
     </div>
     </div>
     <div class="mf-fm" data-strip-meter="${c.ch}">
+      <div class="mf-solo">${key('data-mf-key="solo"', !!c.solo, 'amber', 'SOLO', 'SOLO: while any channel is soloed, the masters and subs carry only the soloed ones')}</div>
       <div class="pgf mf-pg" style="--pos:${pgPos(levelOf(c))}">${MF_SCALE}${MF_SCALE.replace('class="pgf-scale"', 'class="pgf-scale pgf-scale-r"')}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
         <input type="range" class="pgf-range" data-mf="lvl" min="0" max="1" step="0.001" value="${pgPos(levelOf(c)).toFixed(3)}" aria-label="${esc(`${c.ch} level`)}" title="${esc(`Level ${dB(levelOf(c), FADER_OFF)} (bottom = off; double-click: 0 dB, the top)`)}"${faders.online ? '' : ' disabled'}></div>
       ${meterOf(c, 'mf-bars')}
@@ -175,6 +178,12 @@ export function m470fHtml(n: number, route: boolean): string {
       <!-- the triangle (user, 2026-12-10: "fader and EQ on the router... router and fader on the eq and router and eq
            buttons on the fader", "it is a triangle now"): EQ opens this channel's EQ rack in this rack's place -->
       <button type="button" class="mf-turn mf-eq" data-mf-key="eq" title="EQ: this channel's equalizer (CONSOLE EQ)">EQ</button>
+    </div>
+    <!-- GCA (user, 2026-12-13: "we need 2 more buttons on the console... GCA,,,, this is assigning it to a GCA"): the
+         assign steps the strip through GCA 1 … 8 and off (lit while on one); GCAS opens the M470G rack (SUMMING ▸ GCA) -->
+    <div class="mf-foot-keys mf-foot-gca">
+      <button type="button" class="mf-turn mf-gca${c.gca ? ' lit' : ''}" data-mf-key="gca" aria-pressed="${!!c.gca}" title="${c.gca ? `On GCA ${c.gca}: push for the next GCA (after 8: none)` : 'GCA: push to put this strip on GCA 1, again for the next'}"${faders.online ? '' : ' disabled'}>${c.gca ? `GCA ${c.gca}` : 'GCA –'}</button>
+      <button type="button" class="mf-turn" data-mf-key="gcas" title="GCAS: the eight M470G GCA masters (SUMMING ▸ GCA)">GCAS</button>
     </div>
     <!-- the tape at the foot (user, 2026-12-09: "masking down") -->
     ${stackedTapes(n, name)}

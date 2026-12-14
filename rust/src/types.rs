@@ -69,6 +69,8 @@ pub struct FaderCh {
     pub m2: bool,
     /// SUB 1 … 8.
     pub subs: Vec<bool>,
+    /// The GCA the strip is on: 1 … 8, 0 for none.
+    pub gca: usize,
     /// AUX 1 … 4.
     pub aux: Vec<Aux>,
     /// The peak of each channel of the strip, dBFS (−120 for silence).
@@ -160,6 +162,18 @@ pub struct SumOut {
     pub n: usize,
 }
 
+/// A GCA master (M470G): one fader over every strip assigned to it. Why: the GCA rack of the SUMMING tab draws from it.
+#[derive(Serialize, JsonSchema)]
+pub struct Gca {
+    /// The GCA number, 1 … 8.
+    pub gca: usize,
+    /// The level, dB (−80 = OFF … 0).
+    pub level_db: f64,
+    pub on: bool,
+    /// The strips on it, 1 … 48.
+    pub strips: Vec<usize>,
+}
+
 /// The GET /api/faders reply. Why: the face polls it ten times a second.
 #[derive(Serialize, JsonSchema)]
 pub struct Faders {
@@ -169,6 +183,8 @@ pub struct Faders {
     pub groups: Vec<Group>,
     /// The four AUX masters (M479).
     pub aux_masters: Vec<AuxMaster>,
+    /// The eight GCA masters (M470G).
+    pub gcas: Vec<Gca>,
     pub buses: Buses,
     /// The summing outputs now.
     pub outs: Vec<SumOut>,

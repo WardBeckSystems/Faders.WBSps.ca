@@ -13,7 +13,7 @@
 //!
 //! The names of the structs are the names of the TypeScript types.
 
-use crate::{own_out, AUX_RANGE, FADER_RANGE, GROUPS, INSERTS, SENS_RANGE, STRIPS, SUBS};
+use crate::{own_out, AUX_RANGE, FADER_RANGE, GCAS, GROUPS, INSERTS, SENS_RANGE, STRIPS, SUBS};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -76,6 +76,9 @@ pub struct ChSet {
     /// The SUB assigns.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subs: Option<SubsSet>,
+    /// The GCA of the strip: 1 … 8, 0 for none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gca: Option<usize>,
 }
 
 /// A change to one AUX send of a strip: `ch`, `aux` and the keys that change. Why: the M470A of the strip sends it.
@@ -154,6 +157,18 @@ pub struct AuxMasterSet {
     pub on: Option<bool>,
 }
 
+/// A change to one GCA master (M470G): `gca` 1 … 8 and the keys that change. Why: the GCA rack sends it.
+#[derive(Serialize, JsonSchema, Debug, PartialEq, Clone, Default)]
+pub struct GcaSet {
+    /// GCA 1 … 8.
+    pub gca: usize,
+    /// The level, dB (−80 = OFF … 0).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level_db: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on: Option<bool>,
+}
+
 /// The POST /api/faders body: one strip, one send of a strip, one sub-group, one send of a sub-group or one AUX
 /// master. Why: `post` applies exactly one of them; `group` wins over `aux_master`, and that over `ch`.
 #[derive(Serialize, JsonSchema, Debug, PartialEq, Clone)]
@@ -164,6 +179,7 @@ pub enum FadersPost {
     Group(GroupSet),
     GroupAux(GroupAuxSet),
     AuxMaster(AuxMasterSet),
+    Gca(GcaSet),
 }
 
 /// Reads the number `k` from a POST body and clamps it to `r`. Gives None when the key is not there.
@@ -234,6 +250,11 @@ pub fn parse(d: &Map<String, Value>) -> Result<FadersPost, String> {
         let aux_master = index(d, "aux_master", 4, "aux_master must be 1 … 4")?;
         return Ok(FadersPost::AuxMaster(AuxMasterSet { aux_master, level_db: num(d, "level_db", AUX_RANGE)?, on: switch(d, "on") }));
     }
+    // a GCA master: `gca` without `ch` (with `ch`, `gca` puts the strip on a GCA)
+    if d.contains_key("gca") && !d.contains_key("ch") {
+        let gca = index(d, "gca", GCAS, "gca must be 1 … 8")?;
+        return Ok(FadersPost::Gca(GcaSet { gca, level_db: num(d, "level_db", FADER_RANGE)?, on: switch(d, "on") }));
+    }
     let ch = index(d, "ch", STRIPS, &format!("ch must be 1 … {STRIPS}"))?;
     let flow = flow(d, &format!("channel {ch}"), "own output")?;
     if d.contains_key("aux") {
@@ -271,6 +292,10 @@ pub fn parse(d: &Map<String, Value>) -> Result<FadersPost, String> {
         m1: switch(d, "m1"),
         m2: switch(d, "m2"),
         subs,
+        gca: match d.get("gca") {
+            None => None,
+            Some(v) => Some(v.as_u64().map(|x| x as usize).filter(|x| *x <= GCAS).ok_or("gca must be 0 … 8")?),
+        },
     }))
 }
 

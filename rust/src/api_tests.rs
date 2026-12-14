@@ -24,7 +24,7 @@ fn json_before(r: &Rack) -> Value {
             d.resize(w, -120.0);
             json!({"ch": k + 1, "stereo": stereo(k), "flow": s.flow, "label": s.label, "sens_db": s.sens_db, "filt": s.ins[0], "comp": s.ins[1],
                 "filt_module": insert_module(k, 0), "comp_module": insert_module(k, 1), "ins": s.point, "ins_send": ins_send_flow(k), "ins_ret": ins_ret_flow(k), "ins_label": s.ins_label, "level_db": s.level_db, "pan": s.pan, "push": s.push, "pull": s.pull, "on": s.on, "solo": s.solo,
-                "m1": s.m1, "m2": s.m2, "subs": s.subs, "aux": s.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>(),
+                "m1": s.m1, "m2": s.m2, "subs": s.subs, "gca": s.gca, "aux": s.aux.iter().map(|a| json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})).collect::<Vec<_>>(),
                 "dbfs": d})
         })
         .collect();
@@ -52,7 +52,8 @@ fn json_before(r: &Rack) -> Value {
         })
         .collect();
     let aux_masters: Vec<Value> = r.aux_masters.iter().zip(&TALK).map(|(a, t)| json!({"level_db": a.level_db, "on": a.on, "talk": t.load(Ordering::Relaxed)})).collect();
-    json!({"channels": channels, "groups": groups, "aux_masters": aux_masters, "buses": {"master": bus(0), "sub": bus(1), "aux": bus(2)}, "outs": outs, "error": r.error})
+    let gcas: Vec<Value> = r.gcas.iter().enumerate().map(|(j, g)| json!({"gca": j + 1, "level_db": g.level_db, "on": g.on, "strips": r.strips.iter().enumerate().filter(|(_, s)| s.gca == j + 1).map(|(k, _)| k + 1).collect::<Vec<_>>()})).collect();
+    json!({"channels": channels, "groups": groups, "aux_masters": aux_masters, "gcas": gcas, "buses": {"master": bus(0), "sub": bus(1), "aux": bus(2)}, "outs": outs, "error": r.error})
 }
 
 /// Checks that the typed reply is the same JSON text (keys, order, numbers) as before, for a new rack and a changed one.
@@ -115,7 +116,7 @@ fn typed_bodies_parse_back() {
     use body::*;
     let subs = |s| ChSet { ch: 48, subs: Some(s), ..Default::default() };
     let bodies = [
-        FadersPost::Ch(ChSet { ch: 3, flow: Some("wbs-test".into()), level_db: Some(-6.5), pan: Some(-0.5), push: Some(0.25), pull: Some(0.75), sens_db: Some(4.0), filt: Some(true), comp: Some(false), ins: Some(true), on: Some(false), solo: Some(true), m1: Some(false), m2: Some(true), subs: None }),
+        FadersPost::Ch(ChSet { ch: 3, flow: Some("wbs-test".into()), level_db: Some(-6.5), pan: Some(-0.5), push: Some(0.25), pull: Some(0.75), sens_db: Some(4.0), filt: Some(true), comp: Some(false), ins: Some(true), on: Some(false), solo: Some(true), m1: Some(false), m2: Some(true), subs: None, gca: None }),
         FadersPost::Ch(subs(SubsSet::All(vec![true, false, true, false, false, false, false, true]))),
         FadersPost::Ch(subs(SubsSet::Some([("4".to_string(), true)].into_iter().collect()))),
         FadersPost::ChAux(ChAuxSet { ch: 1, aux: 4, level_db: Some(5.0), pre: Some(true), on: Some(false) }),
@@ -169,4 +170,23 @@ fn post_schema_is_current() {
     }
     let stored = std::fs::read_to_string(&path).unwrap_or_default();
     assert!(stored == now, "{} is not the schema of the POST body now: WBS_SCHEMA_BLESS=1 cargo test -p wbs-faders post_schema_is_current, then node tools/gen-types.mjs in the XTM", path.display());
+}
+
+/// GCA: `{gca}` alone is a master, `{ch, gca}` puts a strip on one; a strip on GCA 3 at −80 dB (off) is silent.
+#[test]
+fn gca_posts_and_gain() {
+    let p = |v: Value| crate::body::parse(v.as_object().unwrap());
+    assert!(matches!(p(json!({"gca": 3, "level_db": -10.0})).unwrap(), FadersPost::Gca(crate::body::GcaSet { gca: 3, level_db: Some(_), on: None })));
+    assert!(matches!(p(json!({"ch": 2, "gca": 3})).unwrap(), FadersPost::Ch(ChSet { ch: 2, gca: Some(3), .. })));
+    assert_eq!(p(json!({"gca": 9})).unwrap_err(), "gca must be 1 … 8");
+    assert_eq!(p(json!({"ch": 1, "gca": 9})).unwrap_err(), "gca must be 0 … 8");
+    let mut gcas = [crate::GCA0; crate::GCAS];
+    let mut s = crate::Strip::new();
+    assert_eq!(crate::gca_gain(&gcas, &s), 1.0);
+    s.gca = 3;
+    gcas[2].level_db = crate::FADER_RANGE[0];
+    assert_eq!(crate::gca_gain(&gcas, &s), 0.0);
+    assert_eq!(s.coefs_gca(false, 0.0)[0], 0.0);
+    gcas[2] = crate::Gca { level_db: -6.0, on: true };
+    assert!((s.coefs_gca(false, crate::gca_gain(&gcas, &s))[0] - s.coefs()[0] * 10f64.powf(-6.0 / 20.0)).abs() < 1e-9);
 }

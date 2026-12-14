@@ -12,6 +12,8 @@
  */
 
 import { patchRack } from '../../src/modules/rack-patch';
+import { InsertRack } from '../../src/modules/insert-rack';
+import { CONSOLE_EQ_FACES } from './console-inserts';
 import { StripMeters } from './strip-meter';
 import { racks } from '../../src/audio/engine/racks';
 import { shownFrames, isShown, onShown } from '../../src/modules/visible-loop';
@@ -67,7 +69,10 @@ export class FadersView {
   private holdTimer = 0;
   /** `routeRack`: the FADERS ROUTE rack, with each M470F on its ROUTE page (user, 2026-12-06: "When the faders are on
    *  the bottom the routing should open up top", "and visa versa"). */
-  constructor(private el: HTMLElement, private routeRack = false) { this.route = flipLoad(this.rackKey); }
+  /** The channels turned to their EQ face, in this rack only (user, 2026-12-13: "pushing these eq buttons should only
+   *  flip the eq of the module being pushed"), kept as the flips are (flipLoad, '<rack>eq'). */
+  private eq = new Set<number>();
+  constructor(private el: HTMLElement, private routeRack = false) { this.route = flipLoad(this.rackKey); this.eq = flipLoad(`${this.rackKey}eq`); }
   /** The name of this rack in the kept flips ('faders' or 'fadersroute'). */
   private get rackKey(): string { return this.routeRack ? 'fadersroute' : 'faders'; }
 
@@ -111,6 +116,17 @@ export class FadersView {
       r.value = r.dataset.mf!.startsWith('aux') ? ((e as MouseEvent & { unity?: boolean }).unity ? '0' : '-60') : r.dataset.mf === 'lvl' ? '1' : '0';
       this.send(r, true);
     });
+    // ROUTER / FADER on a strip turned to its EQ: back to that face, this strip only (before the EQ face's own handler).
+    this.el.addEventListener('click', (e) => {
+      const k = (e.target as HTMLElement).closest<HTMLElement>('[data-mf-eq] [data-ceq-to]');
+      if (!k) return;
+      e.stopPropagation();
+      const n = +k.dataset.ceqCh!, route = k.dataset.ceqTo === 'fadersroute';
+      this.eq.delete(n);
+      flipSave(`${this.rackKey}eq`, this.eq);
+      if (route !== (this.routeRack !== this.route.has(n))) { if (!this.route.delete(n)) this.route.add(n); flipSave(this.rackKey, this.route); }
+      this.render();
+    }, true);
     this.el.addEventListener('click', (e) => {
       // CHANNELS: the console to another bank. On the FADER ROUTE rack, ROUTE / EQ / FADER turn the rack.
       if (channelsClick(e, this.routeRack ? 'fadersroute' : 'faders')) return;
@@ -131,6 +147,16 @@ export class FadersView {
       if (!b || !mod) return;
       const n = +mod.dataset.mfMod!, k = b.dataset.mfKey!, c = faders.ch(n);
       if (k === 'mic') { this.openMic(this.mic === n ? null : n); return; } // TRANSDUCER: the microphone panel.
+      if (k === 'gcas') { window.dispatchEvent(new CustomEvent('xtm-rack-swap', { detail: { from: this.rackKey, to: 'gca', page: 0 } })); return; }
+      if (k === 'gca') { if (faders.online) faders.set({ ch: n, gca: ((c.gca ?? 0) + 1) % 9 }); this.render(); return; }
+      if (k === 'eq' && CONSOLE_EQ_FACES[n - 1]) {
+        // Only this strip turns to its EQ (its CONSOLE EQ module, the same copy as the CONSOLE EQ rack); its ROUTER /
+        // FADER keys turn it back (below).
+        this.eq.add(n);
+        flipSave(`${this.rackKey}eq`, this.eq);
+        this.render();
+        return;
+      }
       if (k === 'eq') {
         window.dispatchEvent(new CustomEvent('xtm-rack-swap', { detail: { from: this.routeRack ? 'fadersroute' : 'faders', to: 'consoleeq', page: Math.floor((n - 1) / 8) } }));
         return;
@@ -251,6 +277,15 @@ export class FadersView {
    *
    * Why: a change of shape needs new modules. Only the changed modules are drawn again (src/modules/rack-patch.ts).
    */
+  /** Fills each new EQ stand-in with the strip's CONSOLE EQ module (an InsertRack of one, in the host's rack). */
+  private eqMount(): void {
+    this.el.querySelectorAll<HTMLElement>('.mf-eq-slot[data-mf-eq]:not([data-mf-eq-up])').forEach((h) => {
+      const n = +h.dataset.mfEq!, f = CONSOLE_EQ_FACES[n - 1];
+      if (!f) return;
+      h.dataset.mfEqUp = '1';
+      new InsertRack(h, [{ ...f, rackBreak: false, after: undefined }], 'CEQ', { seen: this.el }).build();
+    });
+  }
   private render(): void {
     installPgDefs();
     if (anyMic()) loadMics(() => this.render()); // The mic sketches of the scribble strips (once: loadMics keeps it).
@@ -275,7 +310,8 @@ export class FadersView {
     // its ROUTE · EQ · FADER keys on every rack (user, 2026-12-13: "I want to see the faders and the EQ buttons there").
     // A bank not shown yet is its modules' empty panels (shellOf): the strips are built when their tab first shows.
     const mods = Array.from({ length: CHANNELS }, (_, i) => {
-      const n = i + 1, mod = m470fHtml(n, this.routeRack !== this.route.has(n));
+      // a strip turned to its EQ: a stand-in, filled with its EQ module once (eqMount); patchRack keeps it while it stays
+      const n = i + 1, mod = this.eq.has(n) && CONSOLE_EQ_FACES[n - 1] ? `<div class="mf-eq-slot" data-mf-eq="${n}"></div>` : m470fHtml(n, this.routeRack !== this.route.has(n));
       return (this.drawn.has(bankOf(n)) ? mod : shellOf(mod))
         + ((n % BANK === 0 || n === CHANNELS) ? channelsHtml(bankOf(n), consoleViews(this.routeRack ? 'fadersroute' : 'faders')) : '');
     }).join('');
@@ -286,6 +322,7 @@ export class FadersView {
     this.built = html;
     // Only the modules that changed are drawn again (src/modules/rack-patch.ts).
     patchRack(this.el, html);
+    this.eqMount();
     this.meters.bind(this.el);
     this.stamp = -1;
     // The key that was just pushed continues its wink where it was (faders.css .mf-wink-now).

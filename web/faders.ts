@@ -31,8 +31,8 @@ const DAEMON = tapBase();
  * Why: they come from the Rust structs of the TAP (rust/src/types.rs and body.rs → rust/schema/faders*.schema.json →
  * tools/gen-types.mjs of the XTM → api-types.ts). A field renamed in Rust then fails the type check here (#22).
  */
-export type { Aux, FaderCh, Group, AuxMaster, Bus, Buses, SumOut, OutBus, Faders, FadersPost } from './api-types';
-import type { Aux, Bus, FaderCh, Faders, FadersPost, Group } from './api-types';
+export type { Aux, FaderCh, Group, AuxMaster, Gca, Bus, Buses, SumOut, OutBus, Faders, FadersPost } from './api-types';
+import type { Aux, Bus, FaderCh, Faders, FadersPost, Gca, Group } from './api-types';
 /** An INSERT return: the ROUTER destination INS CH n / INS SG n (apps/router of the TAP, out 13 … 44). `inputs`: what
  *  is routed there. `channels` > 0 while its flow runs (no flow while nothing is routed). */
 export interface InsReturn { flow: string; label: string; inputs: string[]; channels: number }
@@ -103,7 +103,7 @@ export const OWN = ['wbs-faders-master', 'wbs-faders-sub', 'wbs-faders-aux'];
 const freshCh = (ch: number): FaderCh => ({
   ch, stereo: false, flow: '', label: '', sens_db: 0, filt: true, comp: false, filt_module: '', comp_module: '', ins: false, ins_send: '', ins_ret: '', ins_label: '',
   level_db: 0, pan: 0, push: 0, pull: 0, on: true, solo: false, m1: true, m2: true,
-  subs: Array(SUBS).fill(false), aux: [0, 1, 2, 3].map(() => ({ level_db: AUX_OFF, pre: false, on: true })), dbfs: [],
+  subs: Array(SUBS).fill(false), gca: 0, aux: [0, 1, 2, 3].map(() => ({ level_db: AUX_OFF, pre: false, on: true })), dbfs: [],
 });
 /** Gives a bus without levels. */
 const freshBus = (flow: string): Bus => ({ flow, dbfs: [] });
@@ -115,7 +115,7 @@ const freshGroup = (group: number): Group => ({
 
 /** The state of the console, its poll and its changes. Why: one client for all the racks of the console. */
 class FadersClient {
-  s: Faders = { channels: [], groups: [], aux_masters: [], buses: { master: freshBus(OWN[0]), sub: freshBus(OWN[1]), aux: freshBus(OWN[2]) }, outs: [], error: '' };
+  s: Faders = { channels: [], groups: [], aux_masters: [], gcas: [], buses: { master: freshBus(OWN[0]), sub: freshBus(OWN[1]), aux: freshBus(OWN[2]) }, outs: [], error: '' };
   /** True when the last poll got an answer from the TAP. */
   online = false;
   /** Goes up by 1 at each new state. Why: the views paint only after a change. */
@@ -150,7 +150,7 @@ class FadersClient {
     this.busy = true;
     try {
       const d: Partial<Faders> = await (await fetch(`${DAEMON}/api/faders`, { cache: 'no-store' })).json();
-      this.s = { channels: d.channels ?? [], groups: d.groups ?? [], aux_masters: d.aux_masters ?? [], buses: d.buses ?? this.s.buses, outs: d.outs ?? [], error: d.error ?? '' };
+      this.s = { channels: d.channels ?? [], groups: d.groups ?? [], aux_masters: d.aux_masters ?? [], gcas: d.gcas ?? [], buses: d.buses ?? this.s.buses, outs: d.outs ?? [], error: d.error ?? '' };
       this.online = true;
       this.stamp++;
     } catch {
@@ -198,6 +198,11 @@ class FadersClient {
       .then(() => this.pollReturns()).catch(() => {});
   }
 
+  /** Gives GCA master `n` (M470G), or its defaults (0 dB, ON, no strips) before the first poll or on an older TAP. */
+  gca(n: number): Gca {
+    return this.s.gcas.find((g) => g.gca === n) ?? { gca: n, level_db: 0, on: true, strips: [] };
+  }
+
   /** Gives sub-group `n`, or its defaults before the first poll. */
   group(n: number): Group {
     return this.s.groups.find((g) => g.group === n) ?? freshGroup(n);
@@ -208,6 +213,15 @@ class FadersClient {
   set(body: FadersPost): void {
     if (!this.online) return;
     const post = () => void fetch(`${DAEMON}/api/faders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+    if ('gca' in body && !('ch' in body)) {
+      // a GCA master (M470G): {gca, level_db?, on?}
+      const m = this.s.gcas.find((g) => g.gca === body.gca);
+      if (!m) return; // A TAP without the GCA masters.
+      { const { gca: _g, ...rest } = body; Object.assign(m, rest); }
+      this.stamp++;
+      post();
+      return;
+    }
     if ('aux_master' in body) {
       const m = this.s.aux_masters[body.aux_master - 1];
       if (!m) return; // A TAP without the M479 masters.

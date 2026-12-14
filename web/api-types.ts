@@ -14,6 +14,8 @@ export interface Faders {
   groups: Group[];
   /** The four AUX masters (M479). */
   aux_masters: AuxMaster[];
+  /** The eight GCA masters (M470G). */
+  gcas: Gca[];
   buses: Buses;
   /** The summing outputs now. */
   outs: SumOut[];
@@ -64,6 +66,8 @@ export interface FaderCh {
   m2: boolean;
   /** SUB 1 … 8. */
   subs: boolean[];
+  /** The GCA the strip is on: 1 … 8, 0 for none. */
+  gca: number;
   /** AUX 1 … 4. */
   aux: Aux[];
   /** The peak of each channel of the strip, dBFS (−120 for silence). */
@@ -124,6 +128,17 @@ export interface AuxMaster {
   talk: boolean;
 }
 
+/** A GCA master (M470G): one fader over every strip assigned to it. Why: the GCA rack of the SUMMING tab draws from it. */
+export interface Gca {
+  /** The GCA number, 1 … 8. */
+  gca: number;
+  /** The level, dB (−80 = OFF … 0). */
+  level_db: number;
+  on: boolean;
+  /** The strips on it, 1 … 48. */
+  strips: number[];
+}
+
 /** The three transmitters of the rack. Why: GET gives MASTER, SUB and AUX by name. */
 export interface Buses {
   /** wbs-faders-master, 2 channels. */
@@ -154,7 +169,7 @@ export interface SumOut {
 export type OutBus = "sub" | "aux";
 
 /** The POST /api/faders body: one strip, one send of a strip, one sub-group, one send of a sub-group or one AUX master. Why: `post` applies exactly one of them; `group` wins over `aux_master`, and that over `ch`. */
-export type FadersPost = ChSet | ChAuxSet | GroupSet | GroupAuxSet | AuxMasterSet;
+export type FadersPost = ChSet | ChAuxSet | GroupSet | GroupAuxSet | AuxMasterSet | GcaSet;
 
 /** A change to one M470F strip: `ch` and the keys that change. Why: the M470F keys, knobs and fader send it. */
 export interface ChSet {
@@ -188,6 +203,8 @@ export interface ChSet {
   m2?: boolean;
   /** The SUB assigns. */
   subs?: SubsSet;
+  /** The GCA of the strip: 1 … 8, 0 for none. */
+  gca?: number;
 }
 
 /** The SUB assigns of a strip in a POST. Why: the face sends all eight; the parameter registry sets one at a time. */
@@ -245,6 +262,15 @@ export interface AuxMasterSet {
   /** AUX 1 … 4. */
   aux_master: number;
   /** The level, dB (−60 = OFF … +10). */
+  level_db?: number;
+  on?: boolean;
+}
+
+/** A change to one GCA master (M470G): `gca` 1 … 8 and the keys that change. Why: the GCA rack sends it. */
+export interface GcaSet {
+  /** GCA 1 … 8. */
+  gca: number;
+  /** The level, dB (−80 = OFF … 0). */
   level_db?: number;
   on?: boolean;
 }

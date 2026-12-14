@@ -116,6 +116,8 @@
 //! - POST /api/faders: {group: 1…8, flow?, filt?, comp?, ins?, level_db?, on?, m1?, m2?}
 //! - POST /api/faders: {group: 1…8, aux: 1…4, level_db?, pre?, on?}
 //! - POST /api/faders: {aux_master: 1…4, level_db?, on?}
+//! - POST /api/faders: {gca: 1…8, level_db?, on?} (a GCA master, M470G); {ch, gca: 0…8} puts a strip on a GCA
+//! - … gcas: [{gca, level_db, on, strips: [ch]}] ×8; each channel has gca: 0 (none) … 8
 //!
 //! `ins_ret` is fixed. The ROUTER patches it: POST /api/router {ins_ch | ins_sg: n, inputs: [flow]}.
 //!
@@ -181,6 +183,8 @@ pub const OUTS: [(&str, &str, usize); 3] =
     [("wbs-faders-master", "FADERS MASTER", 2), ("wbs-faders-sub", "FADERS SUB 1-8", 8), ("wbs-faders-aux", "FADERS AUX 1-4", 4)];
 /// The number of SUB buses (SUB 1 … 8).
 pub const SUBS: usize = 8;
+/// The number of GCA masters (M470G; user, 2026-12-13: "there should be 8 GCA to start").
+pub const GCAS: usize = 8;
 /// The number of summing outputs that the rack makes on demand: SUB 1 … 8, then AUX 1 … 4.
 const DYN: usize = SUBS + 4;
 /// Gives the flow id and the label of summing output `j`. Why: the worker makes it, and GET and the devices list it.
@@ -254,6 +258,8 @@ pub struct Strip {
     pub m1: bool,
     pub m2: bool,
     pub subs: [bool; SUBS],
+    /// The GCA the strip is on: 1 … 8, 0 for none (user, 2026-12-13: "this is assigning it to a GCA").
+    pub gca: usize,
     pub aux: [Aux; 4],
     /// The peak of each channel after the fader, for the meter.
     peak: Vec<f32>,
@@ -287,6 +293,7 @@ impl Strip {
             m1: true,
             m2: true,
             subs: [false; SUBS],
+            gca: 0,
             aux: [Aux { level_db: AUX_RANGE[0], pre: false, on: true }; 4],
             peak: Vec::new(),
             g: [0.0; NC],
@@ -309,7 +316,12 @@ impl Strip {
     ///
     /// Why: the worker ramps each coefficient to this target.
     pub fn coefs_with(&self, any_solo: bool) -> [f64; NC] {
-        let f = self.post();
+        self.coefs_gca(any_solo, 1.0)
+    }
+    /// The same as `coefs_with`, with the gain `gca` of the strip's GCA master on the fader: MASTER, SUB and the
+    /// post-fader sends follow it; the pre-fader sends do not (as a VCA). Why: the worker mixes with it.
+    pub fn coefs_gca(&self, any_solo: bool, gca: f64) -> [f64; NC] {
+        let f = self.post() * gca;
         let bus = if any_solo && !self.solo { 0.0 } else { f };
         let (gl, gr) = pan_law(self.pan);
         let mut c = [0.0; NC];
@@ -411,9 +423,32 @@ impl AuxMaster {
 /// The AUX master at the start: 0 dB, ON.
 pub(crate) const AUX_MASTER0: AuxMaster = AuxMaster { level_db: 0.0, on: true };
 
+/// A GCA master (M470G): its level and ON, a gain on the fader of each strip assigned to it.
+///
+/// Why: the user asked for it (user, 2026-12-13: "this is assigning it to a GCA.... there should be 8 GCA to start").
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Gca {
+    pub level_db: f64,
+    pub on: bool,
+}
+impl Gca {
+    /// Gives the gain of the GCA: the level × ON (−80 dB is off). Why: the worker multiplies the strips' faders by it.
+    pub fn gain(&self) -> f64 {
+        if self.on { fader_gain(self.level_db) } else { 0.0 }
+    }
+}
+/// The GCA master at the start: 0 dB, ON (a strip on it sounds as before).
+pub(crate) const GCA0: Gca = Gca { level_db: 0.0, on: true };
+/// Gives the gain of strip `s`'s GCA (1 for none). Why: the worker and the meter.
+pub(crate) fn gca_gain(gcas: &[Gca; GCAS], s: &Strip) -> f64 {
+    if s.gca == 0 { 1.0 } else { gcas.get(s.gca - 1).map_or(1.0, Gca::gain) }
+}
+
 /// The state of the whole rack. Why: the API, the save, the inserts and the worker share it under one lock.
 struct Rack {
     aux_masters: [AuxMaster; 4],
+    /// The GCA masters (M470G).
+    gcas: [Gca; GCAS],
     /// The gains of the AUX masters now (ramped).
     aux_g: [f64; 4],
     strips: Vec<Strip>,
@@ -438,7 +473,7 @@ impl Rack {
     ///
     /// Why: `rack` starts with it, and the tests of the reply build their own rack with it.
     fn new() -> Rack {
-        Rack { aux_masters: [AUX_MASTER0; 4], aux_g: [1.0; 4], strips: (0..STRIPS).map(|_| Strip::new()).collect(), groups: (0..GROUPS).map(|_| Group::new()).collect(), bus_peak: Default::default(), outs: Default::default(), dyn_outs: Default::default(), sends: (0..STRIPS + GROUPS).map(|_| Default::default()).collect(), error: String::new() }
+        Rack { aux_masters: [AUX_MASTER0; 4], gcas: [GCA0; GCAS], aux_g: [1.0; 4], strips: (0..STRIPS).map(|_| Strip::new()).collect(), groups: (0..GROUPS).map(|_| Group::new()).collect(), bus_peak: Default::default(), outs: Default::default(), dyn_outs: Default::default(), sends: (0..STRIPS + GROUPS).map(|_| Default::default()).collect(), error: String::new() }
     }
 }
 
@@ -476,7 +511,7 @@ fn reply(r: &Rack) -> types::Faders {
             types::FaderCh {
                 ch: k + 1, stereo: stereo(k), flow: s.flow.clone(), label: s.label.clone(), sens_db: s.sens_db, filt: s.ins[0], comp: s.ins[1],
                 filt_module: insert_module(k, 0), comp_module: insert_module(k, 1), ins: s.point, ins_send: ins_send_flow(k), ins_ret: ins_ret_flow(k), ins_label: s.ins_label.clone(),
-                level_db: s.level_db, pan: s.pan, push: s.push, pull: s.pull, on: s.on, solo: s.solo, m1: s.m1, m2: s.m2, subs: s.subs.to_vec(), aux: aux(&s.aux), dbfs: d,
+                level_db: s.level_db, pan: s.pan, push: s.push, pull: s.pull, on: s.on, solo: s.solo, m1: s.m1, m2: s.m2, subs: s.subs.to_vec(), gca: s.gca, aux: aux(&s.aux), dbfs: d,
             }
         })
         .collect();
@@ -507,7 +542,8 @@ fn reply(r: &Rack) -> types::Faders {
         })
         .collect();
     let aux_masters = r.aux_masters.iter().zip(&TALK).map(|(a, t)| types::AuxMaster { level_db: a.level_db, on: a.on, talk: t.load(Ordering::Relaxed) }).collect();
-    types::Faders { channels, groups, aux_masters, buses: types::Buses { master: bus(0), sub: bus(1), aux: bus(2) }, outs, error: r.error.clone() }
+    let gcas = r.gcas.iter().enumerate().map(|(j, g)| types::Gca { gca: j + 1, level_db: g.level_db, on: g.on, strips: r.strips.iter().enumerate().filter(|(_, s)| s.gca == j + 1).map(|(k, _)| k + 1).collect() }).collect();
+    types::Faders { channels, groups, aux_masters, gcas, buses: types::Buses { master: bus(0), sub: bus(1), aux: bus(2) }, outs, error: r.error.clone() }
 }
 
 /// Gives the devices of the rack (GET /api/plugins): the 48 M470F channels, the eight M473 sub-groups, then the
@@ -725,6 +761,9 @@ fn post_strip(b: ChSet) {
     if let Some(x) = b.subs {
         s.subs = x.applied(s.subs);
     }
+    if let Some(x) = b.gca {
+        s.gca = x;
+    }
     // Wire or let go each insert whose switch or assignment changed. A channel that gets a flow takes its inserts.
     // A channel without a flow gives them back.
     let now: [bool; W] = std::array::from_fn(|w| Slot::Strip(k).wired(&r, w));
@@ -746,6 +785,16 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
         FadersPost::AuxMaster(b) => {
             let mut r = lock(rack());
             let m = &mut r.aux_masters[b.aux_master - 1];
+            if let Some(l) = b.level_db {
+                m.level_db = l;
+            }
+            if let Some(o) = b.on {
+                m.on = o;
+            }
+        }
+        FadersPost::Gca(b) => {
+            let mut r = lock(rack());
+            let m = &mut r.gcas[b.gca - 1];
             if let Some(l) = b.level_db {
                 m.level_db = l;
             }

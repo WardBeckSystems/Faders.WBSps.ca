@@ -4,7 +4,7 @@
 //! Why a separate file: the save and the restore are one job, apart from the API and the mix. lib.rs calls `save`
 //! after each POST and `restore` from `start`.
 
-use crate::{own_out, rack, Aux, AuxMaster, Group, Strip, AUX_MASTER0, AUX_RANGE, FADER_RANGE, SENS_RANGE, SUBS};
+use crate::{own_out, rack, Aux, AuxMaster, Gca, Group, Strip, AUX_MASTER0, GCA0, GCAS, AUX_RANGE, FADER_RANGE, SENS_RANGE, SUBS};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use wbs_rackio::lock;
@@ -22,7 +22,7 @@ fn aux_json(a: &Aux) -> Value {
 /// Gives a strip as faders.json keeps it, with each value. Why: `save` writes it, less the defaults.
 fn strip_json(s: &Strip) -> Value {
     json!({"flow": s.flow, "sens_db": s.sens_db, "filt": s.ins[0], "comp": s.ins[1], "ins": s.point, "level_db": s.level_db, "pan": s.pan, "push": s.push, "pull": s.pull, "on": s.on, "solo": s.solo, "m1": s.m1, "m2": s.m2,
-        "subs": s.subs, "aux": s.aux.iter().map(aux_json).collect::<Vec<_>>()})
+        "subs": s.subs, "gca": s.gca, "aux": s.aux.iter().map(aux_json).collect::<Vec<_>>()})
 }
 
 /// Gives a sub-group as faders.json keeps it, with each value. Why: `save` writes it, less the defaults.
@@ -77,7 +77,12 @@ pub(crate) fn saved(strips: &[Strip], groups: &[Group], masters: &[AuxMaster]) -
 pub(crate) fn save() {
     let v = {
         let r = lock(rack());
-        saved(&r.strips, &r.groups, &r.aux_masters)
+        let mut v = saved(&r.strips, &r.groups, &r.aux_masters);
+        // the GCA masters (M470G), only when one is not as new
+        if r.gcas.iter().any(|g| *g != GCA0) {
+            v["gcas"] = r.gcas.iter().map(|g| json!({"level_db": g.level_db, "on": g.on})).collect();
+        }
+        v
     };
     let f = file();
     if let Some(d) = f.parent() {
@@ -98,6 +103,11 @@ pub(crate) fn restore() {
     if let Some(a) = v.get("aux_masters").and_then(Value::as_array) {
         for (j, y) in a.iter().take(4).enumerate() {
             r.aux_masters[j] = AuxMaster { level_db: y.get("level_db").and_then(Value::as_f64).unwrap_or(0.0).clamp(AUX_RANGE[0], AUX_RANGE[1]), on: y.get("on").and_then(Value::as_bool).unwrap_or(true) };
+        }
+    }
+    if let Some(a) = v.get("gcas").and_then(Value::as_array) {
+        for (j, y) in a.iter().take(GCAS).enumerate() {
+            r.gcas[j] = Gca { level_db: y.get("level_db").and_then(Value::as_f64).unwrap_or(0.0).clamp(FADER_RANGE[0], FADER_RANGE[1]), on: y.get("on").and_then(Value::as_bool).unwrap_or(true) };
         }
     }
 }
@@ -149,6 +159,7 @@ pub(crate) fn load_into(v: &Value, strips: &mut [Strip]) {
         s.solo = b(x, "solo", false);
         s.m1 = b(x, "m1", true);
         s.m2 = b(x, "m2", true);
+        s.gca = x.get("gca").and_then(Value::as_u64).map_or(0, |g| (g as usize).min(GCAS));
         if let Some(a) = x.get("subs").and_then(Value::as_array) {
             // An older file has six. The others stay off.
             for (i, y) in a.iter().take(SUBS).enumerate() {

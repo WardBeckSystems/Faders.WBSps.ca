@@ -8,6 +8,7 @@
     "buses",
     "channels",
     "error",
+    "gcas",
     "groups",
     "outs"
   ],
@@ -31,6 +32,13 @@
       "type": "array",
       "items": {
         "$ref": "#/definitions/AuxMaster"
+      }
+    },
+    "gcas": {
+      "description": "The eight GCA masters (M470G).",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Gca"
       }
     },
     "buses": {
@@ -60,6 +68,7 @@
         "filt",
         "filt_module",
         "flow",
+        "gca",
         "ins",
         "ins_label",
         "ins_ret",
@@ -173,6 +182,12 @@
           "items": {
             "type": "boolean"
           }
+        },
+        "gca": {
+          "description": "The GCA the strip is on: 1 … 8, 0 for none.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
         },
         "aux": {
           "description": "AUX 1 … 4.",
@@ -345,6 +360,41 @@
         "talk": {
           "description": "The INTERCOM talk into this AUX (wbs-coms-aux<n>) is read now.",
           "type": "boolean"
+        }
+      }
+    },
+    "Gca": {
+      "description": "A GCA master (M470G): one fader over every strip assigned to it. Why: the GCA rack of the SUMMING tab draws from it.",
+      "type": "object",
+      "required": [
+        "gca",
+        "level_db",
+        "on",
+        "strips"
+      ],
+      "properties": {
+        "gca": {
+          "description": "The GCA number, 1 … 8.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "level_db": {
+          "description": "The level, dB (−80 = OFF … 0).",
+          "type": "number",
+          "format": "double"
+        },
+        "on": {
+          "type": "boolean"
+        },
+        "strips": {
+          "description": "The strips on it, 1 … 48.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0.0
+          }
         }
       }
     },

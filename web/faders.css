@@ -222,3 +222,26 @@ html.xtm-console-stacked #fadersStage .mf-fm > .mf-pg { right: 0; }
 /* the source screen as wide as the module, its top on the screw, its foot on CH ON (user, 2026-12-12: "wider, kissing
    the screw kissing the CH on") */
 .mf-mod .mf-fader-page > .dm-select { width: 100%; max-width: none; box-sizing: border-box; margin: 0 0 -5px; }
+/* a strip turned to its EQ: the stand-in holds the EQ's own slot, laid out as one module of the rack */
+.mf-eq-slot { display: contents; }
+/* the M470R's M1 / M2 row and its VU 5 px higher (user, 2026-12-13: "the m1 and m2 and vu meter should move up 5 pixels") */
+.mf-route-top { margin-top: -5px; }
+/* GCA: the strip's two keys under ROUTE · EQ, and the M470G masters (gca.ts) */
+.mf-foot-gca .mf-gca.lit { background: linear-gradient(#f59e0b, #b45309); color: #111; }
+.gca-mod .gca-page { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 0; }
+.gca-mod .gca-chs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; min-height: 26px; align-content: start; }
+.gca-mod .gca-ch { min-height: 22px; padding: 0; font: 800 0.6rem 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+.gca-mod .gca-none { grid-column: 1 / -1; text-align: center; font: 700 0.55rem 'Helvetica Neue', Helvetica, Arial, sans-serif; opacity: 0.6; }
+.gca-mod .gca-fm { flex: 1 1 auto; min-height: 0; display: flex; justify-content: center; }
+/* CH ON as big as it can be on the left, PAN · PUSH · PICK on the right; SOLO above the meter (user, 2026-12-13) */
+.mf-pan-row:has(.mf-knobs3) { flex-direction: row; align-items: stretch; justify-content: space-between; gap: 6px; align-self: stretch; width: 100%; box-sizing: border-box; }
+.mf-pan-row:has(.mf-knobs3) > .mf-on-solo { flex: 1 1 auto; min-width: 0; display: flex; }
+.mf-pan-row:has(.mf-knobs3) > .mf-on-solo { align-items: center; justify-content: center; }
+.mf-pan-row:has(.mf-knobs3) > .mf-on-solo > .wr-chon { flex: none; width: min(100%, 64px); height: auto; aspect-ratio: 1; margin: 0; }
+.mf-pan-row:has(.mf-knobs3) > .mf-knobs3 { flex: none; margin-left: auto; }
+.mf-fm > .mf-solo { position: absolute; top: 0; left: calc(50% + 46px); z-index: 2; }
+.mf-fm > .mf-solo .mf-key { width: 30px; height: 24px; }
+.mf-fm:has(> .mf-solo) > .mf-bars { top: 30px; }
+/* with the VU (the .ca, UK and McCurdy dark themes): SOLO stands over it */
+body:is(.theme-wbs-ca, .theme-wbs-uk, .theme-mccurdy-dark) .mf-fm > .mf-solo { left: auto; top: auto; right: 0; bottom: calc(var(--strip-vu-h, 222px) + 6px); width: var(--strip-vu-w, 61px); display: flex; justify-content: center; }
+html.xtm-console-stacked #fadersStage .mf-fm > .mf-solo { position: static; }
