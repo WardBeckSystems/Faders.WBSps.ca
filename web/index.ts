@@ -25,7 +25,7 @@ import { onState } from '../../src/state/statebase';
 import { installPgDefs } from '../../src/modules/pg-fader';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
 import { micPanelHtml, paintMicPanel, micClick, loadMics, anyMic } from './mic-panel';
-import { channelsHtml, channelsClick, consoleViews, bankOf, BANK } from '../../src/modules/channels-bank';
+import { channelsHtml, channelsClick, consoleViews, bankOf, BANK, banksPerRow, GAP_HTML } from '../../src/modules/channels-bank';
 
 /**
  * Gives the empty panel of a module: its own opening tag (classes, data-mf-mod, the rack break, the label), no inside.
@@ -78,6 +78,11 @@ export class FadersView {
 
   /** Connects the view to the TAP, the racks and the placement, and sets the event handlers. Why: the XTM calls it once. */
   build(): this {
+    // the rack's width in modules (rack-ratio.ts): as many banks a row as it holds, built again when that changes
+    const across = (n: number) => { const per = banksPerRow(n); if (per !== this.per) { this.per = per; this.render(); } };
+    document.addEventListener('rack-across', (e) => { if ((e.target as Element).contains(this.el)) across(+((e as CustomEvent).detail?.n ?? 10)); });
+    const was = this.el.closest<HTMLElement>('[data-rack-across]')?.dataset.rackAcross;
+    if (was) this.per = banksPerRow(+was);
     faders.onChange(() => this.renderSoon());
     faders.watch(this.el);
     racks.onChange(() => this.renderSoon());
@@ -309,11 +314,18 @@ export class FadersView {
     // Each FADERS bank ends with its CHANNELS module (Channels.WBSps.ca), in the space that its rack of ten has, with
     // its ROUTE · EQ · FADER keys on every rack (user, 2026-12-13: "I want to see the faders and the EQ buttons there").
     // A bank not shown yet is its modules' empty panels (shellOf): the strips are built when their tab first shows.
+    // A wide rack holds `per` banks a row (user, 2026-12-14: "if there are this many module spaces... fill it with the
+    // others"): their strips, one blank, then one CHANNELS module for the row ("the grouping modules should follow …
+    // with a space between"). Each row starts its own rack.
+    const per = this.per, row = BANK * per;
     const mods = Array.from({ length: CHANNELS }, (_, i) => {
       // a strip turned to its EQ: a stand-in, filled with its EQ module once (eqMount); patchRack keeps it while it stays
-      const n = i + 1, mod = this.eq.has(n) && CONSOLE_EQ_FACES[n - 1] ? `<div class="mf-eq-slot" data-mf-eq="${n}"></div>` : m470fHtml(n, this.routeRack !== this.route.has(n));
+      const n = i + 1;
+      let mod = this.eq.has(n) && CONSOLE_EQ_FACES[n - 1] ? `<div class="mf-eq-slot" data-mf-eq="${n}"></div>` : m470fHtml(n, this.routeRack !== this.route.has(n));
+      mod = mod.replace(' data-rack-break="rack"', '');
+      if (n > 1 && (n - 1) % row === 0) mod = mod.replace(/^<(\w+) /, '<$1 data-rack-break="rack" ');
       return (this.drawn.has(bankOf(n)) ? mod : shellOf(mod))
-        + ((n % BANK === 0 || n === CHANNELS) ? channelsHtml(bankOf(n), consoleViews(this.routeRack ? 'fadersroute' : 'faders')) : '');
+        + ((n % row === 0 || n === CHANNELS) ? GAP_HTML + channelsHtml(bankOf(n - ((n - 1) % row)), consoleViews(this.routeRack ? 'fadersroute' : 'faders'), per) : '');
     }).join('');
     // The same rack as the last time (the poll of a placement asks each second): build nothing (#66, a trace 2026-12-11:
     // the whole rack was built and fitted again at each poll, approx. 0.3 s each time).
@@ -363,6 +375,8 @@ export class FadersView {
     if (more) this.render();
   }
 
+  /** The banks a row of the rack holds (banksPerRow of its width). */
+  private per = 1;
   /** The wink key that was pushed last, and when. */
   private winked: { n: number; k: string; at: number } | null = null;
   /** The HTML of the rack at the last build. */

@@ -24,7 +24,7 @@ import { M462B, M462A, M462, M466, m466m, inY } from '../../src/modules/insert-f
 import { filtId as eqId, faders, CHANNELS } from './faders';
 import { names as chTapes, chName } from './M470F';
 import { maskingTape, tapeStore, type TapeStore } from '../../src/modules/masking-tape';
-import { channelsHtml, channelsClick, consoleViews } from '../../src/modules/channels-bank';
+import { channelsHtml, channelsClick, consoleViews, banksPerRow, GAP_HTML } from '../../src/modules/channels-bank';
 
 /** The names of the sub-groups: the tapes on the M473s (summing.ts uses the same store, xtm.summing). */
 const sgTapes = tapeStore('xtm.summing');
@@ -63,14 +63,21 @@ export const groupCompId = (g: number) => `M466.${30 + g}`;
 
 /** The places 1 … 8 in a bank. */
 const CH = [1, 2, 3, 4, 5, 6, 7, 8];
-/** The faces of the CONSOLE EQ racks: sixteen banks of eight EQs, each bank followed by its CHANNELS module. */
-export const CONSOLE_EQ_FACES: InsertFace[] = BANKS.flatMap(([f, from], b) =>
-  CH.map((k) => ({
-    ...taped({ ...f, id: eqId(from + k - 1), rackBreak: b > 0 && k === 1 }, chTapes, String(from + k - 1), () => chName(from + k - 1), from + k - 1),
-    // The eight EQs of each bank, then its CHANNELS module, as in the FADER ROUTE rack (user, 2026-12-12: "the channel
-    // and eq selectors with the EQ as well"): its banks, then ROUTE · EQ (lit) · FADER.
-    ...(k === CH.length ? { after: () => channelsHtml(b, consoleViews('consoleeq')) } : {}),
-  })));
+/**
+ * Gives the faces of the CONSOLE EQ racks: sixteen banks of eight EQs, `per` banks a row (a wide rack: user,
+ * 2026-12-14, "fill it with the others"), each row's EQs then one blank and its CHANNELS module, as in the FADER ROUTE
+ * rack (user, 2026-12-12: "the channel and eq selectors with the EQ as well"): its banks, then ROUTE · EQ (lit) · FADER.
+ */
+export const consoleEqFaces = (per = 1): InsertFace[] => BANKS.flatMap(([f, from], b) =>
+  CH.map((k) => {
+    const last = k === CH.length && ((b + 1) % per === 0 || b === BANKS.length - 1), lead = b - (b % per);
+    return {
+      ...taped({ ...f, id: eqId(from + k - 1), rackBreak: b > 0 && b % per === 0 && k === 1 }, chTapes, String(from + k - 1), () => chName(from + k - 1), from + k - 1),
+      ...(last ? { after: () => GAP_HTML + channelsHtml(lead, consoleViews('consoleeq'), per) } : {}),
+    };
+  }));
+/** The faces of the CONSOLE EQ racks at one bank a row (a strip turned to its EQ takes its face from here). */
+export const CONSOLE_EQ_FACES: InsertFace[] = consoleEqFaces(1);
 
 /** The faces of the SUMMING FX racks: the eight sub-group EQs, then four M466 + M466M pairs in each of two racks. */
 export const SUMMING_FX_FACES: InsertFace[] = [
@@ -83,7 +90,15 @@ export class ConsoleEqView {
   constructor(private el: HTMLElement) {}
   /** Builds the rack and handles the CHANNELS keys and the ROUTER / FADER keys. Why: the XTM calls it once. */
   build(): this {
-    new InsertRack(this.el, CONSOLE_EQ_FACES, 'CEQ').build();
+    // the rack's width in modules (rack-ratio.ts): as many banks a row as it holds
+    const was = this.el.closest<HTMLElement>('[data-rack-across]')?.dataset.rackAcross;
+    let per = was ? banksPerRow(+was) : 1;
+    const rack = new InsertRack(this.el, consoleEqFaces(per), 'CEQ').build();
+    document.addEventListener('rack-across', (e) => {
+      if (!(e.target as Element).contains(this.el)) return;
+      const p = banksPerRow(+((e as CustomEvent).detail?.n ?? 10));
+      if (p !== per) { per = p; rack.setFaces(consoleEqFaces(per)); }
+    });
     // ROUTER / FADER on a channel EQ: that rack takes the place of this one, at the bank of the channel.
     this.el.addEventListener('click', (e) => {
       if (channelsClick(e, 'consoleeq')) return; // CHANNELS: the console banks, or this rack turns.
