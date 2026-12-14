@@ -122,11 +122,10 @@
 .sg-fm { min-height: 120px; }
 .sg-bars { gap: 1px; max-width: calc(50% - 30px); }
 .sg-bars .mf-bar { width: 5px; flex: 0 1 5px; min-width: 2px; }
-/* the faders and their routing both showing (APK, quadrants): no ROUTE / FADER page key (user, 2026-12-09: "the faders
-   and the routers are visible at the same time, the route and fader buttons should hide") */
-/* the class is put on <html> by the XTM (src/app/lower-unit-switcher.ts markBothFaders): a :has() on <html> here made the
-   whole page restyle on each change of a style attribute (XTM.WBSps.ca#76) */
-html.xtm-faders-both .mf-turn:not(.mf-eq) { visibility: hidden; }
+/* The ROUTE / FADER key turns only its own strip over, in place, in every layout: it was hidden while the faders and
+   their routing both showed (user, 2026-12-09: "the route and fader buttons should hide"), but now a strip of either
+   rack flips alone there too (user, 2026-12-13: a toggle that swaps one module in the console frame between its router
+   face and its fader face; it must work in APK and in quadrants). The M470F and the M470R are the same width. */
 /* PAN · PUSH · LIFT in a row under CH ON (M470F.ts mf-knobs3) */
 .mf-pan-row:has(.mf-knobs3) { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .mf-pan-row:has(.mf-knobs3) > .wr-chon { justify-self: auto; }

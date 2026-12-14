@@ -36,9 +36,27 @@ function shellOf(mod: string): string {
   return `${open.replace(/^<section /, '<section data-mf-shell ')}</section>`;
 }
 
+/** The localStorage key of the flipped strips: { faders: [n …], fadersroute: [n …] }. */
+const FLIP_KEY = 'xtm.faders.flip';
+/** Reads the flipped strips of a rack. Why: a strip turned to its other face stays turned after a reload and in a .WBS. */
+function flipLoad(rack: string): Set<number> {
+  try {
+    const v = (JSON.parse(localStorage.getItem(FLIP_KEY) || '{}') ?? {})[rack];
+    return new Set(Array.isArray(v) ? v.filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= CHANNELS) : []);
+  } catch { return new Set(); }
+}
+/** Writes the flipped strips of a rack (none: the rack's entry goes). Why: flipLoad reads them back. */
+function flipSave(rack: string, set: Set<number>): void {
+  try {
+    const all = JSON.parse(localStorage.getItem(FLIP_KEY) || '{}') ?? {};
+    if (set.size) all[rack] = [...set].sort((a, b) => a - b); else delete all[rack];
+    if (Object.keys(all).length) localStorage.setItem(FLIP_KEY, JSON.stringify(all)); else localStorage.removeItem(FLIP_KEY);
+  } catch { /* private window */ }
+}
+
 /** The FADERS or FADER ROUTE rack view. Why: the XTM mounts one view for each rack. */
 export class FadersView {
-  /** The channels turned to the other page (FADER here, ROUTE in the ROUTE rack). */
+  /** The channels turned to the other face (M470F in the ROUTE rack, M470R in the FADERS rack), kept (flipLoad). */
   private route = new Set<number>();
   private held = false;      // A fader or knob is in the hand: do not draw over it.
   /** The client stamp of the last paint. */
@@ -49,7 +67,9 @@ export class FadersView {
   private holdTimer = 0;
   /** `routeRack`: the FADERS ROUTE rack, with each M470F on its ROUTE page (user, 2026-12-06: "When the faders are on
    *  the bottom the routing should open up top", "and visa versa"). */
-  constructor(private el: HTMLElement, private routeRack = false) {}
+  constructor(private el: HTMLElement, private routeRack = false) { this.route = flipLoad(this.rackKey); }
+  /** The name of this rack in the kept flips ('faders' or 'fadersroute'). */
+  private get rackKey(): string { return this.routeRack ? 'fadersroute' : 'faders'; }
 
   /** Connects the view to the TAP, the racks and the placement, and sets the event handlers. Why: the XTM calls it once. */
   build(): this {
@@ -118,7 +138,11 @@ export class FadersView {
       if (k === 'page') {
         // Only that channel turns over (user, 2026-12-09: "when a fader or router is push only that channel should show
         // up as a router the whole pannel should not change"). This is in each rack; the other rack does not open or close.
+        // Kept per channel and per rack (user, 2026-12-13: a toggle that swaps one module between its router face and
+        // its fader face, in either direction): localStorage, so it is in the whole-console .WBS too (config-whole.ts
+        // takes every key). Only the face turns: no audio state changes.
         if (!this.route.delete(n)) this.route.add(n);
+        flipSave(this.rackKey, this.route);
         this.render();
         return;
       }

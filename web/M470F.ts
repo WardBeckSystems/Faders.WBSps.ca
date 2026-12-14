@@ -171,7 +171,7 @@ export function m470fHtml(n: number, route: boolean): string {
          should be a masking tape"; "two lines and a bit wider"): written, coloured or drawn on (src/modules/masking-tape.ts);
          no FLT / COMP keys above it (user, 2026-12-07: "get rid of filter and compresor") -->
     <div class="mf-foot-keys mf-foot-route">
-      <button type="button" class="mf-turn" data-mf-key="page" title="${route ? 'FADER page' : 'ROUTE page: MASTER, SUB, AUX'}">${route ? 'FADER' : 'ROUTE'}</button>
+      <button type="button" class="mf-turn" data-mf-key="page" title="${route ? 'FADER: turn this strip over to its fader face (M470F); the others stay' : 'ROUTE: turn this strip over to its router face (M470R: MASTER, SUB, AUX); the others stay'}">${route ? 'FADER' : 'ROUTE'}</button>
       <!-- the triangle (user, 2026-12-10: "fader and EQ on the router... router and fader on the eq and router and eq
            buttons on the fader", "it is a triangle now"): EQ opens this channel's EQ rack in this rack's place -->
       <button type="button" class="mf-turn mf-eq" data-mf-key="eq" title="EQ: this channel's equalizer (CONSOLE EQ)">EQ</button>
