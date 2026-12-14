@@ -17,9 +17,9 @@
 //!
 //! ## The channels
 //!
-//! Channels 1 … 48 are mono: the first channel of an MXL flow (user, 2026-12-09: "so i think we need to make 16 mono
+//! Channels 1 … 128 are mono: the first channel of an MXL flow (user, 2026-12-09: "so i think we need to make 16 mono
 //! channels and routers"; before: 1-8 mono + ST 9-12). Channel n is position n of the placement in the XTM.
-//! Channels 25 … 48 are not placed (user, 2026-12-12: "channel 25-48 … not placed. just wild user specific usages").
+//! Channels 25 … 128 are not placed (user, 2026-12-12: "channel 25-48 … not placed. just wild user specific usages"; 49-128 since 2026-12-13).
 //! A channel costs nothing until a flow is assigned to it ("it should grow ONLY if there is something assigned"): the
 //! rack wires its inserts, makes their sends and runs its DSP only while it has a flow.
 //!
@@ -40,6 +40,7 @@
 //!   use the same models at copies .51 … .58. (.31 … .38 are the sub-groups', .41 … .48 are the INTERCOM's.) Each
 //!   rack has a bank of eight: copy 11 / 51 + the place of the strip in its bank.
 //! - COMPRESSOR: CH 1 … 24 → M466, M466.2 … M466.24. CH 25 … 48 → M466.51 … M466.74.
+//! - CH 49 … 128: copy 100 + n of both (M462B.149 …, M466.149 … M466.228), the EQ model going round by bank.
 //!
 //! When an insert is in, the rack sends the signal as its own flow (wbs-faders-filt-<n>, wbs-faders-comp-<n>; the
 //! width of the channel). It sets the source of the module to that flow (POST /api/racks), and takes the channel back
@@ -105,14 +106,14 @@
 //!
 //! - GET  /api/faders: {channels: [{ch, stereo, flow, label, sens_db, filt, comp, filt_module, comp_module, ins,
 //!   ins_send, ins_ret, ins_label (the label of the return, "" while nothing comes back), level_db, pan, on, solo, m1,
-//!   m2, subs: [8], aux: [{level_db, pre, on}] ×4, dbfs}] ×48, groups, aux_masters, buses: {master|sub|aux: {flow,
+//!   m2, subs: [8], aux: [{level_db, pre, on}] ×4, dbfs}] ×128, groups, aux_masters, buses: {master|sub|aux: {flow,
 //!   dbfs}}, outs: [{flow, label, bus: "sub"|"aux", n}] (the summing outputs now), error}
 //! - … groups: [{group, flow, label, channels, filt, comp, filt_module, comp_module, ins, ins_send, ins_ret,
 //!   ins_label, level_db, on, m1, m2, aux: [{level_db, pre, on}] ×4, dbfs: [channels]}] ×8
 //! - … aux_masters: [{level_db, on, talk (the INTERCOM talk wbs-coms-aux<n> is read)}] ×4
-//! - POST /api/faders: {ch: 1…48, flow?, sens_db?, filt?, comp?, ins?, level_db?, pan?, push?, pull?, on?, solo?, m1?,
+//! - POST /api/faders: {ch: 1…128, flow?, sens_db?, filt?, comp?, ins?, level_db?, pan?, push?, pull?, on?, solo?, m1?,
 //!   m2?, subs?: [bool ×8] | {"n": bool}}
-//! - POST /api/faders: {ch: 1…48, aux: 1…4, level_db?, pre?, on?}
+//! - POST /api/faders: {ch: 1…128, aux: 1…4, level_db?, pre?, on?}
 //! - POST /api/faders: {group: 1…8, flow?, filt?, comp?, ins?, level_db?, on?, m1?, m2?}
 //! - POST /api/faders: {group: 1…8, aux: 1…4, level_db?, pre?, on?}
 //! - POST /api/faders: {aux_master: 1…4, level_db?, on?}
@@ -148,11 +149,15 @@ use wbs_mxl::MxlFlow;
 use wbs_rackio::lock;
 use worker::worker;
 
-/// The number of channels of the console: 1 … 24 are the placement's, 25 … 48 are the user's own (not placed).
+/// The number of channels of the console: 1 … 24 are the placement's, 25 … 128 are the user's own (not placed). 128 =
+/// 16 banks of eight (user, 2026-12-13: "Make the console 128 channels wide").
 ///
-/// Why: the API, the parameters, the devices and the face count to this number.
-pub const STRIPS: usize = 48;
-/// The number of channels that a placement fills. Why: the inserts of 25 … 48 use other module copies.
+/// Why: the API, the parameters, the devices and the face count to this number. A strip without a flow costs no
+/// DSP, no reader, no send and no insert module (the worker skips it; `Slot::wired`): only its settings (~0.3 KB).
+pub const STRIPS: usize = 128;
+/// The console's width before 2026-12-13 (48). Why: CH 49 on take insert module copies 100 + n (names.rs).
+pub const WIDE: usize = 48;
+/// The number of channels that a placement fills. Why: the inserts of 25 … 128 use other module copies.
 pub const PLACED: usize = 24;
 /// Tells if strip `k` is stereo. Each channel is mono now (the stereo ST 9 … 12 were removed on 2026-12-09).
 ///
@@ -272,7 +277,7 @@ pub struct Strip {
 impl Strip {
     /// Makes a strip with the defaults: no flow, 0 dB, pan centre, CH ON, M1 and M2, EQ in, COMPRESSOR out.
     ///
-    /// Why: the rack starts with 48 new strips, and an older file leaves the rest new.
+    /// Why: the rack starts with STRIPS (128) new strips, and an older file leaves the rest new.
     pub fn new() -> Strip {
         Strip {
             flow: String::new(),
@@ -469,7 +474,7 @@ fn rack() -> &'static Mutex<Rack> {
 }
 
 impl Rack {
-    /// Makes a rack with the defaults: 48 new strips, eight new sub-groups, the AUX masters at 0 dB, no flows.
+    /// Makes a rack with the defaults: STRIPS (128) new strips, eight new sub-groups, the AUX masters at 0 dB, no flows.
     ///
     /// Why: `rack` starts with it, and the tests of the reply build their own rack with it.
     fn new() -> Rack {
@@ -546,7 +551,7 @@ fn reply(r: &Rack) -> types::Faders {
     types::Faders { channels, groups, aux_masters, gcas, buses: types::Buses { master: bus(0), sub: bus(1), aux: bus(2) }, outs, error: r.error.clone() }
 }
 
-/// Gives the devices of the rack (GET /api/plugins): the 48 M470F channels, the eight M473 sub-groups, then the
+/// Gives the devices of the rack (GET /api/plugins): the 128 M470F channels, the eight M473 sub-groups, then the
 /// buses MASTER, SUB 1 … 8, AUX 1 … 4 (with its M479).
 ///
 /// Why: the host lists each device of each plugin. It is fast: it only reads the rack under its lock.
@@ -841,7 +846,7 @@ mod tests {
     use super::*;
     use crate::store::{load_groups, load_into};
 
-    /// Checks that the devices list has the 48 channels, the 8 sub-groups, then MASTER, SUB 1 … 8 and AUX 1 … 4.
+    /// Checks that the devices list has the 128 channels, the 8 sub-groups, then MASTER, SUB 1 … 8 and AUX 1 … 4.
     #[test]
     fn devices_channels_groups_buses() {
         let d = devices();
@@ -1040,6 +1045,12 @@ mod tests {
         assert_eq!(insert_module(47, 0), "M462.58", "CH 48");
         assert_eq!(insert_module(24, 1), "M466.51", "CH 25");
         assert_eq!(insert_module(47, 1), "M466.74", "CH 48");
+        assert_eq!(insert_module(48, 0), "M462B.149", "CH 49");
+        assert_eq!(insert_module(56, 0), "M462A.157", "CH 57");
+        assert_eq!(insert_module(64, 0), "M462.165", "CH 65");
+        assert_eq!(insert_module(127, 0), "M462B.228", "CH 128");
+        assert_eq!(insert_module(48, 1), "M466.149", "CH 49");
+        assert_eq!(insert_module(127, 1), "M466.228", "CH 128");
         // No strip uses the copies of the sub-groups (.31 … .38) or of the INTERCOM (.41 … .48).
         let n = |id: String| id.rsplit_once('.').map(|(_, n)| n.parse::<usize>().unwrap()).unwrap_or(1);
         assert!((0..STRIPS).flat_map(|k| [insert_module(k, 0), insert_module(k, 1)]).all(|id| !(31..=48).contains(&n(id))));
@@ -1061,10 +1072,10 @@ mod tests {
         assert_eq!(Slot::Group(2).label(0), "M473 SUB-GROUP 3 EQ SEND");
         assert_eq!(Slot::Group(0).channels(), 2, "a group's send is its folded stereo");
         assert!(own_out("wbs-faders-gfilt-1") && own_out("wbs-faders-gcomp-8") && own_out("wbs-faders-filt-24") && !own_out("wbs-faders-gfilt-9"), "the sends are the rack's own");
-        // Each id is a valid rack id (MODEL or MODEL.n, n 2 … 99).
+        // Each id is a valid rack id (MODEL or MODEL.n, n 2 … 999: apps/racks valid_id).
         for id in (0..STRIPS).flat_map(|k| [insert_module(k, 0), insert_module(k, 1)]).chain((0..GROUPS).flat_map(|g| [group_insert_module(g, 0), group_insert_module(g, 1)])) {
             if let Some((_, n)) = id.split_once('.') {
-                assert!((2..=99).contains(&n.parse::<u32>().unwrap()), "{id}");
+                assert!((2..=999).contains(&n.parse::<u32>().unwrap()), "{id}");
             }
         }
         let all: std::collections::HashSet<String> = (0..STRIPS).flat_map(|k| [insert_module(k, 0), insert_module(k, 1)]).chain((0..GROUPS).flat_map(|g| [group_insert_module(g, 0), group_insert_module(g, 1)])).collect();

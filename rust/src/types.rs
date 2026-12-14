@@ -27,7 +27,7 @@ pub struct Aux {
 /// One M470F channel. Why: the M470F draws itself from it.
 #[derive(Serialize, JsonSchema)]
 pub struct FaderCh {
-    /// The channel number, 1 … 48.
+    /// The channel number, 1 … 128.
     pub ch: usize,
     pub stereo: bool,
     /// The MXL flow of the channel ("" for none).
@@ -170,14 +170,14 @@ pub struct Gca {
     /// The level, dB (−80 = OFF … 0).
     pub level_db: f64,
     pub on: bool,
-    /// The strips on it, 1 … 48.
+    /// The strips on it, 1 … 128.
     pub strips: Vec<usize>,
 }
 
 /// The GET /api/faders reply. Why: the face polls it ten times a second.
 #[derive(Serialize, JsonSchema)]
 pub struct Faders {
-    /// The 48 M470F channels.
+    /// The 128 M470F channels.
     pub channels: Vec<FaderCh>,
     /// The eight M473 sub-groups.
     pub groups: Vec<Group>,

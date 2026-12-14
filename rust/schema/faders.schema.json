@@ -14,7 +14,7 @@
   ],
   "properties": {
     "channels": {
-      "description": "The 48 M470F channels.",
+      "description": "The 128 M470F channels.",
       "type": "array",
       "items": {
         "$ref": "#/definitions/FaderCh"
@@ -88,7 +88,7 @@
       ],
       "properties": {
         "ch": {
-          "description": "The channel number, 1 … 48.",
+          "description": "The channel number, 1 … 128.",
           "type": "integer",
           "format": "uint",
           "minimum": 0.0
@@ -388,7 +388,7 @@
           "type": "boolean"
         },
         "strips": {
-          "description": "The strips on it, 1 … 48.",
+          "description": "The strips on it, 1 … 128.",
           "type": "array",
           "items": {
             "type": "integer",

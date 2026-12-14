@@ -39,7 +39,7 @@ fn master_json(a: &AuxMaster) -> Value {
 /// Removes from `v` each key whose value is the same as in `d`. In a list of sends, a send as new becomes `{}`, so
 /// that the others keep their place. A list where each send is as new goes away.
 ///
-/// Why: faders.json goes into the whole-console .WBS file (XTM issue #89). 48 strips with the same default sends
+/// Why: faders.json goes into the whole-console .WBS file (XTM issue #89). STRIPS (128) strips with the same default sends
 /// repeated them in the file. `load_into` and `load_groups` read a missing key as its default.
 fn prune(v: Value, d: &Value) -> Value {
     let (Value::Object(mut o), Value::Object(d)) = (v, d) else { return Value::Null };

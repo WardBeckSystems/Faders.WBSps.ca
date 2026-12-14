@@ -32,7 +32,7 @@ pub enum SubsSet {
 /// A change to one M470F strip: `ch` and the keys that change. Why: the M470F keys, knobs and fader send it.
 #[derive(Serialize, JsonSchema, Debug, PartialEq, Clone, Default)]
 pub struct ChSet {
-    /// The channel number, 1 … 48.
+    /// The channel number, 1 … 128.
     pub ch: usize,
     /// The MXL flow of the channel ("" for none). It cannot be an output of the rack.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -84,7 +84,7 @@ pub struct ChSet {
 /// A change to one AUX send of a strip: `ch`, `aux` and the keys that change. Why: the M470A of the strip sends it.
 #[derive(Serialize, JsonSchema, Debug, PartialEq, Clone, Default)]
 pub struct ChAuxSet {
-    /// The channel number, 1 … 48.
+    /// The channel number, 1 … 128.
     pub ch: usize,
     /// AUX 1 … 4.
     pub aux: usize,

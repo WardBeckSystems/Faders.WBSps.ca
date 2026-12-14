@@ -4,16 +4,23 @@
 //! Why a separate file: the names are pure functions. The API, the inserts, the signal path (plugin.rs) and the tests
 //! use them, and other modules depend on the same names (the FILTERS and COMPRESSOR racks, the ROUTER).
 
-use crate::{INSERTS, PLACED};
+use crate::{INSERTS, PLACED, WIDE};
 
 /// Gives the rack module of insert `which` (0 EQ, 1 COMPRESSOR) of strip `k` (0-based).
 ///
 /// - EQ, by bank of eight (user, 2026-12-10): CH 1-8 the M462Bs, 9-16 the M462As, 17-24 the M462s, copies .11 … .18.
 ///   CH 25-48 use the same three models at copies .51 … .58.
 /// - COMPRESSOR: CH n → M466.n. CH 25-48 → M466.51 … M466.74.
+/// - CH 49-128 (user, 2026-12-13: "Make the console 128 channels wide"): copy 100 + n of both, the EQ model going on
+///   round by bank (CH 49-56 M462B.149 … .156, 57-64 M462A.157 …, 65-72 M462.165 …), the COMPRESSOR M466.149 … .228.
+///   Copies 1-99 were full (the sub-groups' .31-.38, the INTERCOM's .41-.48), so the racks take copies up to 999.
 ///
 /// Why: each strip has its own modules in the FILTERS and COMPRESSOR racks. No two strips share a module.
 pub fn insert_module(k: usize, which: usize) -> String {
+    if k >= WIDE {
+        let model = if which == 0 { ["M462B", "M462A", "M462"][(k / 8) % 3] } else { "M466" };
+        return format!("{model}.{}", 101 + k);
+    }
     let (k, hi) = (k % PLACED, k >= PLACED);
     if which == 0 {
         let model = ["M462B", "M462A", "M462"][(k / 8).min(2)];

@@ -7,9 +7,10 @@
  * src/app.ts mounts ConsoleEqView and SummingFxView.
  *
  * - CONSOLE EQ (user, 2026-12-10: "a rack of M462B for channels 1-8, M462A for 9-16, then … M462 for 17-24", "the EQs
- *   are inserted between the router and the fader"): six racks of eight, the EQ insert of CH n. Module k of bank b is
- *   <model>.<11 + k>: M462B.11 … M462B.18, M462A.11 … .18, M462.11 … .18. CH 25-48 (2026-12-12, not placed) use the
- *   same three models at .51 … .58.
+ *   are inserted between the router and the fader"): sixteen racks of eight, the EQ insert of CH n. Module k of bank b
+ *   is <model>.<11 + k>: M462B.11 … M462B.18, M462A.11 … .18, M462.11 … .18. CH 25-48 (2026-12-12, not placed) use
+ *   the same three models at .51 … .58. CH 49-128 (2026-12-13: "Make the console 128 channels wide") use copy 100 + n,
+ *   the model going round M462B, M462A, M462 by bank (faders.ts filtId).
  * - SUMMING FX (user, 2026-12-10: "in the summing section, I would like a compressor and EQ for each summing", "M466M
  *   with those compressors"): the EQ M462B.<30 + n> of sub-group n, its compressor M466.<30 + n>, and the M466M meter
  *   of that compressor. Rack 1 has the eight EQs. Racks 2 and 3 have four M466 + M466M pairs each.
@@ -20,7 +21,7 @@
 
 import { InsertRack, type InsertFace } from '../../src/modules/insert-rack';
 import { M462B, M462A, M462, M466, m466m, inY } from '../../src/modules/insert-faces';
-import { filtId as eqId, faders } from './faders';
+import { filtId as eqId, faders, CHANNELS } from './faders';
 import { names as chTapes, chName } from './M470F';
 import { maskingTape, tapeStore, type TapeStore } from '../../src/modules/masking-tape';
 import { channelsHtml, channelsClick, consoleViews } from '../../src/modules/channels-bank';
@@ -52,9 +53,9 @@ const taped = (f: InsertFace, store: TapeStore, id: string, fallback: () => stri
   };
 };
 
-/** The banks of eight of the console, each with its EQ face and first channel: 1-24 the placement's, 25-48 the user's
- *  own (filtId: copies .51 …). */
-const BANKS: [InsertFace, number][] = [[M462B, 1], [M462A, 9], [M462, 17], [M462B, 25], [M462A, 33], [M462, 41]];
+/** The banks of eight of the console, each with its EQ face and first channel: 1-24 the placement's, 25-128 the
+ *  user's own (filtId: copies .51 …, then 100 + n). The model goes round M462B, M462A, M462 by bank, as filtId. */
+const BANKS: [InsertFace, number][] = Array.from({ length: CHANNELS / 8 }, (_, b): [InsertFace, number] => [[M462B, M462A, M462][b % 3], 1 + 8 * b]);
 /** Gives the EQ id of sub-group `g`. Why: the same copy as group_insert_module of the TAP. */
 export const groupEqId = (g: number) => `M462B.${30 + g}`;
 /** Gives the compressor id of sub-group `g`. */
@@ -62,7 +63,7 @@ export const groupCompId = (g: number) => `M466.${30 + g}`;
 
 /** The places 1 … 8 in a bank. */
 const CH = [1, 2, 3, 4, 5, 6, 7, 8];
-/** The faces of the CONSOLE EQ racks: six banks of eight EQs, each bank followed by its CHANNELS module. */
+/** The faces of the CONSOLE EQ racks: sixteen banks of eight EQs, each bank followed by its CHANNELS module. */
 export const CONSOLE_EQ_FACES: InsertFace[] = BANKS.flatMap(([f, from], b) =>
   CH.map((k) => ({
     ...taped({ ...f, id: eqId(from + k - 1), rackBreak: b > 0 && k === 1 }, chTapes, String(from + k - 1), () => chName(from + k - 1), from + k - 1),

@@ -8,7 +8,7 @@
 
 /** The GET /api/faders reply. Why: the face polls it ten times a second. */
 export interface Faders {
-  /** The 48 M470F channels. */
+  /** The 128 M470F channels. */
   channels: FaderCh[];
   /** The eight M473 sub-groups. */
   groups: Group[];
@@ -24,7 +24,7 @@ export interface Faders {
 
 /** One M470F channel. Why: the M470F draws itself from it. */
 export interface FaderCh {
-  /** The channel number, 1 … 48. */
+  /** The channel number, 1 … 128. */
   ch: number;
   stereo: boolean;
   /** The MXL flow of the channel ("" for none). */
@@ -135,7 +135,7 @@ export interface Gca {
   /** The level, dB (−80 = OFF … 0). */
   level_db: number;
   on: boolean;
-  /** The strips on it, 1 … 48. */
+  /** The strips on it, 1 … 128. */
   strips: number[];
 }
 
@@ -173,7 +173,7 @@ export type FadersPost = ChSet | ChAuxSet | GroupSet | GroupAuxSet | AuxMasterSe
 
 /** A change to one M470F strip: `ch` and the keys that change. Why: the M470F keys, knobs and fader send it. */
 export interface ChSet {
-  /** The channel number, 1 … 48. */
+  /** The channel number, 1 … 128. */
   ch: number;
   /** The MXL flow of the channel ("" for none). It cannot be an output of the rack. */
   flow?: string;
@@ -212,7 +212,7 @@ export type SubsSet = boolean[] | Record<string, boolean>;
 
 /** A change to one AUX send of a strip: `ch`, `aux` and the keys that change. Why: the M470A of the strip sends it. */
 export interface ChAuxSet {
-  /** The channel number, 1 … 48. */
+  /** The channel number, 1 … 128. */
   ch: number;
   /** AUX 1 … 4. */
   aux: number;

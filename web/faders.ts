@@ -5,7 +5,7 @@
  * Why a separate file: the TAP does the mixing (Faders.WBSps.ca/rust, /api/faders). The faces only show the state and
  * send the changes.
  *
- * - The M470F channels (user, 2026-12-09: "so i think we need to make 16 mono channels and routers"; now 48). Channel
+ * - The M470F channels (user, 2026-12-09: "so i think we need to make 16 mono channels and routers"; now 128). Channel
  *   n is position n of the placement: its name and level.
  * - The eight M473 sub-groups of the SUMMING tab (summing.ts).
  * - Each strip has a fader, PAN and CH ON onto MASTER 1 / 2, the SUB buses (in pairs, PAN between them) and the four
@@ -40,13 +40,16 @@ export interface InsReturn { flow: string; label: string; inputs: string[]; chan
 export type InsKind = 'ch' | 'sg';
 
 /**
- * The number of channels: 48, six racks of eight (user, 2026-12-10: "I would like there to be 24 faders. 3 racks of 8";
- * 2026-12-12: "add channel 25-48 and their routers and channels accordingly. These are not placed. just wild user
- * specific usages"). A channel costs the TAP nothing until a flow is assigned to it.
+ * The number of channels: 128, sixteen banks of eight (user, 2026-12-10: "I would like there to be 24 faders. 3 racks
+ * of 8"; 2026-12-12: "add channel 25-48 and their routers and channels accordingly. These are not placed. just wild
+ * user specific usages"; 2026-12-13: "Make the console 128 channels wide"). A channel costs the TAP nothing until a
+ * flow is assigned to it, and a bank of the face is built only when its tab first shows (index.ts drawShown).
  */
-export const CHANNELS = 48;
-/** The number of channels that a placement fills (25 … 48 are the user's own). */
+export const CHANNELS = 128;
+/** The number of channels that a placement fills (25 … 128 are the user's own). */
 export const PLACED = 24;
+/** The console's width before 2026-12-13: CH 49 on take insert copies 100 + n (filtId, compId). */
+const WIDE = 48;
 /** The number of M473 sub-groups. */
 export const GROUPS = 8;
 /** The number of SUB buses, SUB 1-8 (user, 2026-12-06: "make 8 subs please"). */
@@ -56,15 +59,17 @@ export const SENS_MIN = -20, SENS_MAX = 20;
 /** Gives the id of copy `k` of model `m`: "M466" for 1, else "M466.k". Why: copy 1 of a rack module has no number. */
 const nth = (m: string, k: number) => (k === 1 ? m : `${m}.${k}`);
 /** Gives the EQ module of CH n, between the router and the fader (user, 2026-12-10): M462B.11 … .18 for CH 1-8,
- *  M462A.11 … .18 for 9-16, M462.11 … .18 for 17-24, then the same at .51 … .58 for 25-48. Why: the same as
- *  insert_module of the TAP; console-inserts.ts draws them. */
+ *  M462A.11 … .18 for 9-16, M462.11 … .18 for 17-24, then the same at .51 … .58 for 25-48. CH 49-128: copy 100 + n,
+ *  the model going round by bank (M462B.149 … .156, M462A.157 …). Why: the same as insert_module of the TAP
+ *  (Faders.WBSps.ca/rust names.rs); console-inserts.ts draws them. */
 export const filtId = (ch: number) => {
+  if (ch > WIDE) return `${['M462B', 'M462A', 'M462'][Math.floor((ch - 1) / 8) % 3]}.${100 + ch}`;
   const k = (ch - 1) % PLACED;
   return `${['M462B', 'M462A', 'M462'][Math.floor(k / 8)]}.${(ch > PLACED ? 51 : 11) + (k % 8)}`;
 };
 /** Gives the COMPRESSOR module of CH n: M466, M466.2 … .24, then M466.51 … .74 for 25-48 (.31 … .48 are the sub-groups'
- *  and the INTERCOM's). Why: the same as insert_module of the TAP. */
-export const compId = (ch: number) => (ch > PLACED ? `M466.${50 + ch - PLACED}` : nth('M466', ch));
+ *  and the INTERCOM's), M466.149 … .228 for 49-128. Why: the same as insert_module of the TAP. */
+export const compId = (ch: number) => (ch > WIDE ? `M466.${100 + ch}` : ch > PLACED ? `M466.${50 + ch - PLACED}` : nth('M466', ch));
 /** The ranges of the fader and the AUX sends, dB. The bottom is off. Why: the same ranges as the TAP. */
 export const FADER_OFF = -80, FADER_MAX = 0, AUX_OFF = -60, AUX_MAX = 10;
 /**

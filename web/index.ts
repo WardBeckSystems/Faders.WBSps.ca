@@ -1,7 +1,7 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * The face of the CONSOLE: 48 M470F fader modules (M470F.ts) in six racks of eight (25-48 are not placed: the user's
- * own). Each module has two pages, FADER and ROUTE. Each FADERS rack ends with a CHANNELS module (Channels.WBSps.ca)
+ * The face of the CONSOLE: 128 M470F fader modules (M470F.ts) in sixteen racks of eight (25-128 are not placed: the
+ * user's own; a bank's strips are built only when its tab first shows, drawShown). Each module has two pages, FADER and ROUTE. Each FADERS rack ends with a CHANNELS module (Channels.WBSps.ca)
  * that banks the console.
  *
  * Why: the user asked for a rack of faders (user, 2026-12-06: "a rack of faders from the AMS81"). This file draws the
