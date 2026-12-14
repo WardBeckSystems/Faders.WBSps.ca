@@ -84,7 +84,7 @@ function faderPage(c: FaderCh): string {
     ${pick(c)}
     <!-- CH ON to the left of the BAL / PAN knob, the knob still centred (user, 2026-12-08: "CH ON should be beside to
          the left of the BAL knob on the 470F") -->
-    <div class="mf-pan-row">
+    <div class="mf-pan-row mf-pan3">
     <!-- CH ON left of the three knobs, as big as it can be; the knobs on the right; SOLO above the VU (user, 2026-12-13:
          "the 3 knobs should be moved to the right. Then The channel on should be on the left of the 3 as big as
          possible. then the solo button boes above the VU meter") -->

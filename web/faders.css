@@ -127,8 +127,8 @@
    rack flips alone there too (user, 2026-12-13: a toggle that swaps one module in the console frame between its router
    face and its fader face; it must work in APK and in quadrants). The M470F and the M470R are the same width. */
 /* PAN · PUSH · LIFT in a row under CH ON (M470F.ts mf-knobs3) */
-.mf-pan-row:has(.mf-knobs3) { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.mf-pan-row:has(.mf-knobs3) > .wr-chon { justify-self: auto; }
+.mf-pan-row.mf-pan3 { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.mf-pan-row.mf-pan3 > .wr-chon { justify-self: auto; }
 .mf-knobs3 { display: flex; justify-content: center; gap: 4px; }
 .mf-knobs3 .mf-pan, .mf-knobs3 .mf-pan .wr-elma { width: 30px; height: 30px; }
 /* the M479: AUX 4 … 1, each ON, its level and its bar */
@@ -234,14 +234,12 @@ html.xtm-console-stacked #fadersStage .mf-fm > .mf-pg { right: 0; }
 .gca-mod .gca-none { grid-column: 1 / -1; text-align: center; font: 700 0.55rem 'Helvetica Neue', Helvetica, Arial, sans-serif; opacity: 0.6; }
 .gca-mod .gca-fm { flex: 1 1 auto; min-height: 0; display: flex; justify-content: center; }
 /* CH ON as big as it can be on the left, PAN · PUSH · PICK on the right; SOLO above the meter (user, 2026-12-13) */
-.mf-pan-row:has(.mf-knobs3) { flex-direction: row; align-items: stretch; justify-content: space-between; gap: 6px; align-self: stretch; width: 100%; box-sizing: border-box; }
-.mf-pan-row:has(.mf-knobs3) > .mf-on-solo { flex: 1 1 auto; min-width: 0; display: flex; }
-.mf-pan-row:has(.mf-knobs3) > .mf-on-solo { align-items: center; justify-content: center; }
-.mf-pan-row:has(.mf-knobs3) > .mf-on-solo > .wr-chon { flex: none; width: min(100%, 64px); height: auto; aspect-ratio: 1; margin: 0; }
-.mf-pan-row:has(.mf-knobs3) > .mf-knobs3 { flex: none; margin-left: auto; }
+.mf-pan-row.mf-pan3 { flex-direction: row; align-items: stretch; justify-content: space-between; gap: 6px; align-self: stretch; width: 100%; box-sizing: border-box; }
+.mf-pan-row.mf-pan3 > .mf-on-solo { flex: 1 1 auto; min-width: 0; display: flex; }
+.mf-pan-row.mf-pan3 > .mf-on-solo { align-items: center; justify-content: center; }
+.mf-pan-row.mf-pan3 > .mf-on-solo > .wr-chon { flex: none; width: min(100%, 64px); height: auto; aspect-ratio: 1; margin: 0; }
+.mf-pan-row.mf-pan3 > .mf-knobs3 { flex: none; margin-left: auto; }
 .mf-fm > .mf-solo { position: absolute; top: 0; left: calc(50% + 46px); z-index: 2; }
 .mf-fm > .mf-solo .mf-key { width: 30px; height: 24px; }
-.mf-fm:has(> .mf-solo) > .mf-bars { top: 30px; }
-/* with the VU (the .ca, UK and McCurdy dark themes): SOLO stands over it */
-body:is(.theme-wbs-ca, .theme-wbs-uk, .theme-mccurdy-dark) .mf-fm > .mf-solo { left: auto; top: auto; right: 0; bottom: calc(var(--strip-vu-h, 222px) + 6px); width: var(--strip-vu-w, 61px); display: flex; justify-content: center; }
+.mf-fm > .mf-solo ~ .mf-bars { top: 30px; }
 html.xtm-console-stacked #fadersStage .mf-fm > .mf-solo { position: static; }
