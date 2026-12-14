@@ -24,7 +24,7 @@
  */
 
 import { stripBars, stripVu } from './strip-meter';
-import { ELMA_KNOB } from '../../src/modules/elma-knob';
+import { ELMA_KNOB, ELMA_GAIN } from '../../src/modules/elma-knob';
 import { PG_CAP, pgCapAttr } from '../../src/modules/pg-fader';
 import { racks } from '../../src/audio/engine/racks';
 import { flowOptions } from '../../src/modules/flow-options';
@@ -121,7 +121,7 @@ function routePage(c: FaderCh): string {
   const aux = c.aux.map((a, i) => `<div class="mf-aux">
       ${winkKey(`data-mf-key="aon${i + 1}"`, a.on !== false, 'green', 'ON', `AUX ${i + 1} ON`)}
       ${winkKey(`data-mf-key="pre${i + 1}"`, a.pre, 'amber', a.pre ? 'PRE' : 'PST', `AUX ${i + 1}: PRE (lit) before the fader, PST after it`)}
-      <div class="wr-pan mf-auxknob" style="--rot:${auxRot(a.level_db)}deg">${ELMA_KNOB}
+      <div class="wr-pan mf-auxknob" style="--rot:${auxRot(a.level_db)}deg">${ELMA_GAIN}
         <input type="range" class="wr-mix-pan" data-mf="aux${i + 1}" min="${AUX_OFF}" max="${AUX_MAX}" step="0.5" value="${a.level_db}" aria-label="${esc(`AUX ${i + 1} send`)}" title="${esc(`AUX ${i + 1} ${dB(a.level_db, AUX_OFF)}`)}"${faders.online ? '' : ' disabled'}></div>
       <span class="mf-lbl">AUX ${i + 1}</span>
     </div>`).join(''); // 1 2 3 4 from the top down (user, 2026-12-09: "the aux should be stack 1 2 3 4").
@@ -140,7 +140,7 @@ function routePage(c: FaderCh): string {
     <!-- SENS, the input trim (user, 2026-12-06: "we need a sensitivity knob here"; the M470A's SENS) -->
     <div class="mf-sens-row">
     <div class="mf-sens">
-      <div class="wr-pan mf-auxknob" style="--rot:${sensRot(c.sens_db ?? 0)}deg">${ELMA_KNOB}
+      <div class="wr-pan mf-auxknob" style="--rot:${sensRot(c.sens_db ?? 0)}deg">${ELMA_GAIN}
         <input type="range" class="wr-mix-pan" data-mf="sens" min="${SENS_MIN}" max="${SENS_MAX}" step="0.5" value="${c.sens_db ?? 0}" aria-label="${esc(`${c.ch} sensitivity`)}" title="${esc(`SENS ${(c.sens_db ?? 0) > 0 ? '+' : ''}${(c.sens_db ?? 0).toFixed(1)} dB (double-click: 0)`)}"${faders.online ? '' : ' disabled'}></div>
       <span class="mf-lbl">SENS</span>
     </div>

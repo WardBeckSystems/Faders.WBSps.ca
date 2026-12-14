@@ -21,7 +21,7 @@
  */
 
 import { patchRack } from '../../src/modules/rack-patch';
-import { ELMA_KNOB } from '../../src/modules/elma-knob';
+import { ELMA_KNOB, ELMA_GAIN } from '../../src/modules/elma-knob';
 import { StripMeters, stripBars, stripVu } from './strip-meter';
 import { PG_CAP, installPgDefs, pgCapAttr } from '../../src/modules/pg-fader';
 import { squareVuSvg, moveDial, SQVU_DEFS } from '../../src/modules/square-vu';
@@ -59,7 +59,7 @@ export function m473Html(n: number): string {
   const aux = g.aux.map((a, i) => `<div class="mf-aux">
       ${winkKey(`data-mf-key="aon${i + 1}"`, a.on !== false, 'green', 'ON', `AUX ${i + 1} ON`)}
       ${winkKey(`data-mf-key="pre${i + 1}"`, a.pre, 'amber', a.pre ? 'PRE' : 'PST', `AUX ${i + 1}: PRE (lit) before the fader, PST after it`)}
-      <div class="wr-pan mf-auxknob" style="--rot:${auxRot(a.level_db)}deg">${ELMA_KNOB}
+      <div class="wr-pan mf-auxknob" style="--rot:${auxRot(a.level_db)}deg">${ELMA_GAIN}
         <input type="range" class="wr-mix-pan" data-mf="aux${i + 1}" min="${AUX_OFF}" max="${AUX_MAX}" step="0.5" value="${a.level_db}" aria-label="${esc(`AUX ${i + 1} send`)}" title="${esc(`AUX ${i + 1} ${dB(a.level_db, AUX_OFF)}`)}"${faders.online ? '' : ' disabled'}></div>
       <span class="mf-lbl">${i + 1}</span>
     </div>`).reverse().join('');
@@ -103,7 +103,7 @@ export function m479Html(): string {
     return `<div class="sg-auxm">
       <div class="sg-auxvu" data-am-vu="${n - 1}">${squareVuSvg(undefined, 'crop')}</div>
       ${winkKey(`data-mf-key="am${n}"`, a.on, 'green', 'ON', `AUX ${n} ON`)}
-      <div class="wr-pan mf-auxknob" style="--rot:${auxRot(a.level_db)}deg">${ELMA_KNOB}
+      <div class="wr-pan mf-auxknob" style="--rot:${auxRot(a.level_db)}deg">${ELMA_GAIN}
         <input type="range" class="wr-mix-pan" data-mf="am${n}" min="${AUX_OFF}" max="${AUX_MAX}" step="0.5" value="${a.level_db}" aria-label="${esc(`AUX ${n} master`)}" title="${esc(`AUX ${n} ${dB(a.level_db, AUX_OFF)} (double-click: 0 dB)`)}"${faders.online ? '' : ' disabled'}></div>
       <span class="mf-lbl">AUX ${n}</span>
       ${maskingTape(auxNames, String(n), '', { cls: 'mf-name sg-auxtape', attrs: ` data-am-name="${n}"` })}
