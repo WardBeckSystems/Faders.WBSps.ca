@@ -173,6 +173,8 @@ export function m470fHtml(n: number, route: boolean): string {
     <!-- the channel's name, the user's to give (user, 2026-12-06: "yellow channel name here"; 2026-12-07: "this yellow
          should be a masking tape"; "two lines and a bit wider"): written, coloured or drawn on (src/modules/masking-tape.ts);
          no FLT / COMP keys above it (user, 2026-12-07: "get rid of filter and compresor") -->
+    <!-- the four keys in one row above the tape (user, 2026-12-14: "the yellow buttons should all be alined above the masking") -->
+    <div class="mf-foot-row">
     <div class="mf-foot-keys mf-foot-route">
       <button type="button" class="mf-turn" data-mf-key="page" title="${route ? 'FADER: turn this strip over to its fader face (M470F); the others stay' : 'ROUTE: turn this strip over to its router face (M470R: MASTER, SUB, AUX); the others stay'}">${route ? 'FADER' : 'ROUTE'}</button>
       <!-- the triangle (user, 2026-12-10: "fader and EQ on the router... router and fader on the eq and router and eq
@@ -184,6 +186,7 @@ export function m470fHtml(n: number, route: boolean): string {
     <div class="mf-foot-keys mf-foot-gca">
       <button type="button" class="mf-turn mf-gca${c.gca ? ' lit' : ''}" data-mf-key="gca" aria-pressed="${!!c.gca}" title="${c.gca ? `On GCA ${c.gca}: push for the next GCA (after 8: none)` : 'GCA: push to put this strip on GCA 1, again for the next'}"${faders.online ? '' : ' disabled'}>${c.gca ? `GCA ${c.gca}` : 'GCA –'}</button>
       <button type="button" class="mf-turn" data-mf-key="gcas" title="GCAS: the eight M470G GCA masters (SUMMING ▸ GCA)">GCAS</button>
+    </div>
     </div>
     <!-- the tape at the foot (user, 2026-12-09: "masking down") -->
     ${stackedTapes(n, name)}
