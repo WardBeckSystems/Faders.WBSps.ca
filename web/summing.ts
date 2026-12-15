@@ -46,7 +46,7 @@ const ownOut = (id: string) => /^wbs-faders-(master|sub|aux|s\d|a\d)$/.test(id) 
 function pick(g: Group): string {
   const { attr, opts } = flowOptions('summing', (f) => ownOut(f.id), g.flow);
   const lost = g.flow && !racks.flows.some((f) => f.id === g.flow) ? `<option value="${esc(g.flow)}" selected>${esc(g.label || g.flow)}</option>` : '';
-  return `<select class="ir-rx-pick mf-pick"${attr} data-sg-group="${g.group}" data-dm-cols="8" data-dm-rows="2" aria-label="${esc(`SUB GROUP ${g.group}: SUB ${g.group} direct, plus a flow`)}" title="${esc(`SUB ${g.group} comes in directly; pick a flow to sum in beside it`)}"${faders.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it does the summing"'}><option value="">${faders.online ? `SUB ${g.group}` : 'no TAP'}</option>${lost}${opts}</select>`;
+  return `<select class="ir-rx-pick mf-pick"${attr} data-sg-group="${g.group}" data-dm-cols="4" data-dm-rows="2" aria-label="${esc(`SUB GROUP ${g.group}: SUB ${g.group} direct, plus a flow`)}" title="${esc(`SUB ${g.group} comes in directly; pick a flow to sum in beside it`)}"${faders.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it does the summing"'}><option value="">${faders.online ? `SUB ${g.group}` : 'no TAP'}</option>${lost}${opts}</select>`;
 }
 
 /** Gives the meter of the bus beside the fader (user, 2026-12-09: "these meter should be the ams81 ones"): one micro
@@ -71,14 +71,16 @@ export function m473Html(n: number): string {
       <!-- INSERT and CH ON above the screen, the AUXes on the right above the meter, the fader the full height, the meter
            and the tape at the foot (user, 2026-12-10: "i would like the fader larger here. aux move to the right above the
            meter. meter and masking downward... ch on and insert above the dot matrix screen") -->
+      <!-- 2026-12-14: the screen 4 wide so the AUXes move up beside it, CH ON just above the fader (user: "this could be
+           compacted to 4 wide as well so the aux knobs cab more up", "the CH on button should be above the fader") -->
+      <div class="mf-auxes sg-auxes"><span class="sg-aux-hd">AUX</span>${aux}</div>
       <div class="mf-foot-keys sg-top">
         ${insKey(g, `INS SG ${n}`)}
-        <button type="button" class="wr-chon${g.on ? ' lit' : ''}" data-mf-key="on" aria-pressed="${g.on}" title="ON"${faders.online ? '' : ' disabled'}><span>ON</span></button>
       </div>
       ${pick(g)}
+      <div class="sg-on"><button type="button" class="wr-chon${g.on ? ' lit' : ''}" data-mf-key="on" aria-pressed="${g.on}" title="ON"${faders.online ? '' : ' disabled'}><span>ON</span></button></div>
       <div class="mf-winks">${winkRow('M1', wink('data-mf-key="m1"', g.m1, 'MASTER 1 (left)', true), wink('data-mf-key="m2"', g.m2, 'MASTER 2 (right)', 'green'), 'M2')}</div>
       <div class="mf-fm sg-fm" data-strip-meter="${n}">
-        <div class="mf-auxes sg-auxes"><span class="sg-aux-hd">AUX</span>${aux}</div>
         <div class="pgf mf-pg"${pgCapAttr(names.col[String(n)])} style="--pos:${pgPos(g.level_db)}">${MF_SCALE}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
           <input type="range" class="pgf-range" data-mf="lvl" min="0" max="1" step="0.001" value="${pgPos(g.level_db).toFixed(3)}" aria-label="${esc(`group ${n} level`)}" title="${esc(`Level ${dB(g.level_db, FADER_OFF)} (bottom = off; double-click: 0 dB, the top)`)}"${faders.online ? '' : ' disabled'}></div>
         ${meterOf(g, esc(width))}

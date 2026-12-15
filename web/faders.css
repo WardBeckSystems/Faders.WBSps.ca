@@ -255,3 +255,11 @@ html.xtm-console-stacked #fadersStage .mf-fm > .mf-solo { position: static; }
 .mf-route .mf-aux { grid-template-rows: 14px 14px; gap: 1px 4px; }
 .mf-route .mf-aux .mf-key, .mf-route .mf-aux .mf-wink.mf-wink-key { height: 14px; }
 .mf-route .mf-aux .mf-auxknob, .mf-route .mf-aux .mf-auxknob .wr-elma { width: 29px; height: 29px; }
+/* M473 (2026-12-14): the left column (INSERT, a 4-wide screen, CH ON, M1 / M2) beside the AUX column, which starts at the
+   top of the page; the fader and its meter below (user: "compacted to 4 wide as well so the aux knobs cab more up", "the
+   CH on button should be above the fader"). */
+.sg-mod .sg-page { position: relative; }
+.sg-mod .sg-page > .sg-auxes { position: absolute; top: 0; right: 0; z-index: 2; width: var(--sg-col); }
+.sg-mod .sg-page > .sg-top, .sg-mod .sg-page > .mf-pick, .sg-mod .sg-page > .dm-name, .sg-mod .sg-page > .sg-on { margin-right: var(--sg-col); }
+.sg-mod .sg-on { display: flex; justify-content: center; }
+.sg-mod .sg-page > .dm-name { align-self: flex-start; width: calc(100% - var(--sg-col) - 4px); }
