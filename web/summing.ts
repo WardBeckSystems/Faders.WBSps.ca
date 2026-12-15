@@ -40,11 +40,10 @@ const names = tapeStore('xtm.summing');
 const auxNames = tapeStore('xtm.summing.aux');
 
 /** Tells if `id` is an output of the rack. Why: the selector never offers one (a loop; SUB n is already wired in directly). */
-const ownOut = (id: string) => /^wbs-faders-(master|sub|aux|s\d|a\d)$/.test(id) || /^wbs-faders-g?(filt|comp|ins)-/.test(id);
 
 /** Gives the red input selector of sub-group `g`: SUB n only, or a flow added beside it. */
 function pick(g: Group): string {
-  const { attr, opts } = flowOptions('summing', (f) => ownOut(f.id), g.flow);
+  const { attr, opts } = flowOptions('summing', () => false, g.flow); // every flow: the POOL MANAGER bars feedback
   const lost = g.flow && !racks.flows.some((f) => f.id === g.flow) ? `<option value="${esc(g.flow)}" selected>${esc(g.label || g.flow)}</option>` : '';
   return `<select class="ir-rx-pick mf-pick"${attr} data-sg-group="${g.group}" data-dm-cols="4" data-dm-rows="2" aria-label="${esc(`SUB GROUP ${g.group}: SUB ${g.group} direct, plus a flow`)}" title="${esc(`SUB ${g.group} comes in directly; pick a flow to sum in beside it`)}"${faders.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it does the summing"'}><option value="">${faders.online ? `SUB ${g.group}` : 'no TAP'}</option>${lost}${opts}</select>`;
 }

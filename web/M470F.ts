@@ -28,7 +28,7 @@ import { ELMA_GAIN } from '../../src/modules/elma-knob';
 import { PG_CAP, pgCapAttr } from '../../src/modules/pg-fader';
 import { racks } from '../../src/audio/engine/racks';
 import { flowOptions } from '../../src/modules/flow-options';
-import { faders, OWN, FADER_OFF, faderPos, AUX_OFF, AUX_MAX, type FaderCh, SUBS, SENS_MIN, SENS_MAX } from './faders';
+import { faders, FADER_OFF, faderPos, AUX_OFF, AUX_MAX, type FaderCh, SUBS, SENS_MIN, SENS_MAX } from './faders';
 import { esc, dB, key, winkKey, wink, winkRow } from './strip-keys';
 import { levelOf, panOf, pullOf, pushOf, chName } from './placed';
 import { insKey, insRx } from './insert-return';
@@ -64,8 +64,9 @@ const MF_MARKS: [number, string][] = [0, -5, -10, -15, -20, -30, -40, -50, -60, 
 export const MF_SCALE = `<span class="pgf-scale" aria-hidden="true">${MF_MARKS.map(([db, t]) => `<b style="--at:${pgPos(db)}"${t === '∞' ? ' class="pgf-inf"' : ''}>${t}</b>`).join('')}</span>`;
 /** Gives the red input selector: any MXL flow, but not the outputs of the rack. */
 function pick(c: FaderCh): string {
-  // Never the outputs of the rack (MASTER, SUB, AUX, each SUB / AUX summing output, the insert sends).
-  const { attr, opts } = flowOptions('faders-ch', (f) => OWN.includes(f.id) || f.id.startsWith('wbs-faders-'), c.flow, { title: (f) => `${f.domain} · ${f.channels} ch · ${f.id}` });
+  // Every flow, the console's own outputs too: the POOL MANAGER bars the ones this channel feeds (user, 2026-12-14:
+  // "the console should be able to see any output - only condition no feedback possibilities").
+  const { attr, opts } = flowOptions('faders-ch', () => false, c.flow, { title: (f) => `${f.domain} · ${f.channels} ch · ${f.id}` });
   const lost = c.flow && !racks.flows.some((f) => f.id === c.flow) ? `<option value="${esc(c.flow)}" selected>${esc(c.label || c.flow)}</option>` : '';
   const name = c.stereo ? `ST ${c.ch}` : chName(c.ch);
   return `<select class="ir-rx-pick mf-pick"${attr} data-mf-ch="${c.ch}" data-dm-cols="8" data-dm-rows="2" aria-label="${esc(`${name} source`)}"${faders.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it does the mixing"'}><option value="">${faders.online ? `${name} —` : 'no TAP'}</option>${lost}${opts}</select>`;
