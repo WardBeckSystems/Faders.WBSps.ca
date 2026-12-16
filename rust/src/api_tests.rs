@@ -139,7 +139,7 @@ fn parse_is_loose_and_errors() {
     use body::*;
     let p = |v: Value| body::parse(v.as_object().unwrap());
     let b = p(json!({"ch": 2, "on": 0, "solo": "on", "level_db": 99, "subs": {"8": 1}})).unwrap();
-    assert_eq!(b, FadersPost::Ch(ChSet { ch: 2, on: Some(false), solo: Some(true), level_db: Some(0.0), subs: Some(SubsSet::Some([("8".to_string(), true)].into_iter().collect())), ..Default::default() }));
+    assert_eq!(b, FadersPost::Ch(ChSet { ch: 2, on: Some(false), solo: Some(true), level_db: Some(15.0), subs: Some(SubsSet::Some([("8".to_string(), true)].into_iter().collect())), ..Default::default() }));
     assert!(SubsSet::Some([("8".to_string(), true)].into_iter().collect()).applied([false; SUBS])[7]);
     assert_eq!(p(json!({"ch": 0})).unwrap_err(), format!("ch must be 1 … {STRIPS}"));
     assert_eq!(p(json!({"group": 9})).unwrap_err(), "group must be 1 … 8");

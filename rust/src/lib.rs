@@ -915,7 +915,9 @@ mod tests {
             assert!((l * l + r * r - 1.0).abs() < 1e-12, "constant power");
         }
         assert_eq!(fader_gain(-80.0), 0.0, "the fader's bottom is off");
-        assert!((fader_gain(99.0) - 1.0).abs() < 1e-12, "no more than 0 dB");
+        assert_eq!(fader_gain(0.0), 1.0, "0 dB is unity, the −15 mark");
+        assert!((20.0 * fader_gain(15.0).log10() - 15.0).abs() < 1e-9, "15 dB in hand at the top");
+        assert_eq!(fader_gain(40.0), fader_gain(15.0), "no more than +15 dB");
         // CH ON off: nothing after the fader.
         let mut s = Strip::new();
         s.on = false;
