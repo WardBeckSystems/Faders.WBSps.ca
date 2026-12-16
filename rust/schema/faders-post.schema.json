@@ -41,7 +41,7 @@
           "type": "string"
         },
         "level_db": {
-          "description": "The fader, dB (−80 = OFF … 0).",
+          "description": "The fader, dB (−80 = OFF … +15; 0 = unity, the −15 mark).",
           "type": "number",
           "format": "double"
         },
@@ -181,7 +181,7 @@
           "type": "string"
         },
         "level_db": {
-          "description": "The LEVEL, dB (−80 = OFF … 0).",
+          "description": "The LEVEL, dB (−80 = OFF … +15; 0 = unity, the −15 mark).",
           "type": "number",
           "format": "double"
         },
@@ -280,7 +280,7 @@
           "minimum": 0.0
         },
         "level_db": {
-          "description": "The level, dB (−80 = OFF … 0).",
+          "description": "The level, dB (−80 = OFF … +15; 0 = unity, the −15 mark).",
           "type": "number",
           "format": "double"
         },

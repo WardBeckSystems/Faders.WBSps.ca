@@ -48,7 +48,7 @@ export interface FaderCh {
   ins_ret: string;
   /** What comes back on the INSERT return ("" for nothing). */
   ins_label: string;
-  /** The fader, dB (−80 = OFF … 0). */
+  /** The fader, dB (−80 = OFF … +15; 0 = unity, the −15 mark). */
   level_db: number;
   /** PAN: −1 left … +1 right. */
   pan: number;
@@ -132,7 +132,7 @@ export interface AuxMaster {
 export interface Gca {
   /** The GCA number, 1 … 8. */
   gca: number;
-  /** The level, dB (−80 = OFF … 0). */
+  /** The level, dB (−80 = OFF … +15; 0 = unity, the −15 mark). */
   level_db: number;
   on: boolean;
   /** The strips on it, 1 … 128. */
@@ -177,7 +177,7 @@ export interface ChSet {
   ch: number;
   /** The MXL flow of the channel ("" for none). It cannot be an output of the rack. */
   flow?: string;
-  /** The fader, dB (−80 = OFF … 0). */
+  /** The fader, dB (−80 = OFF … +15; 0 = unity, the −15 mark). */
   level_db?: number;
   /** PAN: −1 left … +1 right. */
   pan?: number;
@@ -230,7 +230,7 @@ export interface GroupSet {
   group: number;
   /** The flow added beside the SUB bus ("" for none). It cannot be an output of the rack. */
   flow?: string;
-  /** The LEVEL, dB (−80 = OFF … 0). */
+  /** The LEVEL, dB (−80 = OFF … +15; 0 = unity, the −15 mark). */
   level_db?: number;
   on?: boolean;
   m1?: boolean;
@@ -270,7 +270,7 @@ export interface AuxMasterSet {
 export interface GcaSet {
   /** GCA 1 … 8. */
   gca: number;
-  /** The level, dB (−80 = OFF … 0). */
+  /** The level, dB (−80 = OFF … +15; 0 = unity, the −15 mark). */
   level_db?: number;
   on?: boolean;
 }

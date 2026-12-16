@@ -24,7 +24,7 @@
 //! rack wires its inserts, makes their sends and runs its DSP only while it has a flow.
 //!
 //! Each strip has these controls:
-//! - The fader: −80 dB (OFF) … 0 dB (`FADER_RANGE`).
+//! - The fader: −80 dB (OFF) … +15 dB (`FADER_RANGE`); 0 dB (unity) is at the −15 mark of its scale.
 //! - PAN: constant power, −3 dB at the centre. On a stereo strip, PAN is the balance.
 //! - CH ON.
 //! - The assigns M1 (left) and M2 (right).
@@ -165,9 +165,11 @@ pub const PLACED: usize = 24;
 pub fn stereo(_k: usize) -> bool {
     false
 }
-/// The fader range, dB: 0 at the top, off (∞ attenuation) at the bottom, as on the P&G fader (user, 2026-12-07:
-/// "0 at the top"). Why: POST, the save, the parameters and `fader_gain` use it.
-pub const FADER_RANGE: [f64; 2] = [-80.0, 0.0];
+/// The fader range as gain, dB: off at the bottom, +15 at the top. The scale on the face is 0 at the top and its −15
+/// mark is unity (0 dB of gain), where a fader starts (user, 2026-12-16: "across all things 0 is the top and -15 is unity and
+/// the starting point").
+/// So a level saved before the change keeps its gain. Why: POST, the save, the parameters and `fader_gain` use it.
+pub const FADER_RANGE: [f64; 2] = [-80.0, 15.0];
 /// The range of an AUX send and an AUX master, dB (the bottom is off). Why: POST, the save and `aux_gain` use it.
 pub const AUX_RANGE: [f64; 2] = [-60.0, 10.0];
 /// The SENSITIVITY range, dB. Why: POST, the save and `sens_gain` clamp the trim to it.

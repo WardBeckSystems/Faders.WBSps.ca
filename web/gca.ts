@@ -17,7 +17,7 @@ import { PG_CAP, installPgDefs, pgCapAttr } from '../../src/modules/pg-fader';
 import { shownFrames } from '../../src/modules/visible-loop';
 import { maskingTape, tapeStore, editTape, tapeBusy } from '../../src/modules/masking-tape';
 import { onState } from '../../src/state/statebase';
-import { faders, FADER_OFF, faderDb } from './faders';
+import { faders, faderDb, faderPos, faderMark } from './faders';
 import { esc, pgPos, MF_SCALE, dB, chName } from './M470F';
 
 /** The number of GCA masters (the TAP's GCAS). */
@@ -42,7 +42,7 @@ export function m470gHtml(n: number): string {
       <div class="gca-chs" title="The strips on this GCA (the GCA key of each M470F / M470R)">${chs}</div>
       <div class="mf-fm gca-fm">
         <div class="pgf mf-pg"${pgCapAttr(gcaNames.col[String(n)])} style="--pos:${pgPos(g.level_db)}">${MF_SCALE}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
-          <input type="range" class="pgf-range" data-gca="lvl" min="0" max="1" step="0.001" value="${pgPos(g.level_db).toFixed(3)}" aria-label="${esc(`GCA ${n} level`)}" title="${esc(`GCA ${n} ${dB(g.level_db, FADER_OFF)} (bottom = off; double-click: 0 dB)`)}"${faders.online ? '' : ' disabled'}></div>
+          <input type="range" class="pgf-range" data-gca="lvl" min="0" max="1" step="0.001" value="${pgPos(g.level_db).toFixed(3)}" aria-label="${esc(`GCA ${n} level`)}" title="${esc(`GCA ${n} ${faderMark(g.level_db)} (bottom = off; Ctrl + click or double-click: −15, unity)`)}"${faders.online ? '' : ' disabled'}></div>
       </div>
     </div>
     ${maskingTape(gcaNames, String(n), `GCA ${n}`, { cls: 'mf-name', attrs: ` data-gca-name="${n}"` })}
@@ -68,7 +68,7 @@ export class GcaView {
     for (const ev of ['pointerup', 'pointercancel'] as const) window.addEventListener(ev, () => { if (this.held) { this.held = false; if (this.owed) this.render(); } });
     this.el.addEventListener('dblclick', (e) => {
       const r = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-gca]');
-      if (r) { r.value = '1'; this.send(r, true); }
+      if (r) { r.value = String(faderPos(0)); this.send(r, true); }
     });
     this.el.addEventListener('click', (e) => {
       const nm = (e.target as HTMLElement).closest<HTMLElement>('.mf-name[data-mtape]');

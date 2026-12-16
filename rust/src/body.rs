@@ -37,7 +37,7 @@ pub struct ChSet {
     /// The MXL flow of the channel ("" for none). It cannot be an output of the rack.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flow: Option<String>,
-    /// The fader, dB (−80 = OFF … 0).
+    /// The fader, dB (−80 = OFF … +15; 0 = unity, the −15 mark).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub level_db: Option<f64>,
     /// PAN: −1 left … +1 right.
@@ -107,7 +107,7 @@ pub struct GroupSet {
     /// The flow added beside the SUB bus ("" for none). It cannot be an output of the rack.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flow: Option<String>,
-    /// The LEVEL, dB (−80 = OFF … 0).
+    /// The LEVEL, dB (−80 = OFF … +15; 0 = unity, the −15 mark).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub level_db: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -162,7 +162,7 @@ pub struct AuxMasterSet {
 pub struct GcaSet {
     /// GCA 1 … 8.
     pub gca: usize,
-    /// The level, dB (−80 = OFF … 0).
+    /// The level, dB (−80 = OFF … +15; 0 = unity, the −15 mark).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub level_db: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]

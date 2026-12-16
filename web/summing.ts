@@ -31,7 +31,7 @@ import { shownFrames, drawWhenShown } from '../../src/modules/visible-loop';
 import { maskingTape, tapeStore, editTape, tapeBusy } from '../../src/modules/masking-tape';
 import { placement } from '../../src/modules/venue/current';
 import { onState } from '../../src/state/statebase';
-import { faders, GROUPS, FADER_OFF, AUX_OFF, AUX_MAX, faderDb, type Group } from './faders';
+import { faders, GROUPS, FADER_OFF, AUX_OFF, AUX_MAX, faderDb, faderPos, faderMark, type Group } from './faders';
 import { esc, pgPos, auxRot, MF_SCALE, key, wink, winkKey, winkRow, dB, insKey, insRx } from './M470F';
 
 /** The names of the sub-groups on their tapes, kept in this browser. */
@@ -81,7 +81,7 @@ export function m473Html(n: number): string {
       <div class="mf-winks">${winkRow('M1', wink('data-mf-key="m1"', g.m1, 'MASTER 1 (left)', true), wink('data-mf-key="m2"', g.m2, 'MASTER 2 (right)', 'green'), 'M2')}</div>
       <div class="mf-fm sg-fm" data-strip-meter="${n}">
         <div class="pgf mf-pg"${pgCapAttr(names.col[String(n)])} style="--pos:${pgPos(g.level_db)}">${MF_SCALE}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
-          <input type="range" class="pgf-range" data-mf="lvl" min="0" max="1" step="0.001" value="${pgPos(g.level_db).toFixed(3)}" aria-label="${esc(`group ${n} level`)}" title="${esc(`Level ${dB(g.level_db, FADER_OFF)} (bottom = off; double-click: 0 dB, the top)`)}"${faders.online ? '' : ' disabled'}></div>
+          <input type="range" class="pgf-range" data-mf="lvl" min="0" max="1" step="0.001" value="${pgPos(g.level_db).toFixed(3)}" aria-label="${esc(`group ${n} level`)}" title="${esc(`Level ${faderMark(g.level_db)} (bottom = off; Ctrl + click or double-click: −15, unity)`)}"${faders.online ? '' : ' disabled'}></div>
         ${meterOf(g, esc(width))}
       </div>
     </div>
@@ -154,7 +154,7 @@ export class SummingView {
       const r = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-mf]');
       if (!r) return;
       // An AUX send: off, or unity (0 dB) on CTRL + click (src/modules/ctrl-reset.ts).
-      r.value = r.dataset.mf!.startsWith('aux') ? ((e as MouseEvent & { unity?: boolean }).unity ? '0' : '-60') : r.dataset.mf!.startsWith('am') ? '0' : '1';
+      r.value = r.dataset.mf!.startsWith('aux') ? ((e as MouseEvent & { unity?: boolean }).unity ? '0' : '-60') : r.dataset.mf!.startsWith('am') ? '0' : String(faderPos(0));
       this.send(r, true);
     });
     this.el.addEventListener('click', (e) => {

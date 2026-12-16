@@ -73,7 +73,7 @@ POST /api/faders   {"aux_master": 1…4, "level_db"?, "on"?}
 
 | Field | Values |
 |---|---|
-| `level_db` | Fader and group level −80 (off) … 0 dB; AUX send and AUX master −60 (off) … +10 dB |
+| `level_db` | Fader, group and GCA level as gain, −80 (off) … +15 dB; 0 = unity, the −15 mark of the scale (0 at the top); AUX send and AUX master −60 (off) … +10 dB |
 | `sens_db` | −20 … +20 dB |
 | `pan`, `push`, `pull` | −1 … +1 |
 | `filt`, `comp`, `ins` | The EQ, COMPRESSOR and INSERT switches |

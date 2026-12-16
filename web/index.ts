@@ -17,7 +17,7 @@ import { CONSOLE_EQ_FACES } from './console-inserts';
 import { StripMeters } from './strip-meter';
 import { racks } from '../../src/audio/engine/racks';
 import { shownFrames, isShown, onShown } from '../../src/modules/visible-loop';
-import { faders, CHANNELS, SUBS, faderDb, FADER_OFF } from './faders';
+import { faders, CHANNELS, SUBS, faderDb, faderPos, FADER_OFF } from './faders';
 
 import { m470fHtml, auxRot, sensRot, names, levelOf, pgPos, depthOf, panOf, pushOf, pullOf, placed, placedLive, tapeStack, setTapeStack, stackSource } from './M470F';
 import { placement, placementLive, onPlacement, type PlaceLink } from '../../src/modules/venue/current';
@@ -117,8 +117,8 @@ export class FadersView {
     this.el.addEventListener('dblclick', (e) => {
       const r = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-mf]');
       if (!r) return;
-      // PAN, PUSH, PICK to the centre. An AUX send: off, or unity (0 dB) on CTRL + click (src/modules/ctrl-reset.ts).
-      r.value = r.dataset.mf!.startsWith('aux') ? ((e as MouseEvent & { unity?: boolean }).unity ? '0' : '-60') : r.dataset.mf === 'lvl' ? '1' : '0';
+      // The fader to unity, its −15 mark; PAN, PUSH, PICK to the centre. An AUX send: off, or unity (0 dB) on CTRL + click (src/modules/ctrl-reset.ts).
+      r.value = r.dataset.mf!.startsWith('aux') ? ((e as MouseEvent & { unity?: boolean }).unity ? '0' : '-60') : r.dataset.mf === 'lvl' ? String(faderPos(0)) : '0';
       this.send(r, true);
     });
     // ROUTER / FADER on a strip turned to its EQ: back to that face, this strip only (before the EQ face's own handler).

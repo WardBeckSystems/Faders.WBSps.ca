@@ -51,7 +51,7 @@ pub struct FaderCh {
     pub ins_ret: String,
     /// What comes back on the INSERT return ("" for nothing).
     pub ins_label: String,
-    /// The fader, dB (−80 = OFF … 0).
+    /// The fader, dB (−80 = OFF … +15; 0 = unity, the −15 mark).
     pub level_db: f64,
     /// PAN: −1 left … +1 right.
     pub pan: f64,
@@ -167,7 +167,7 @@ pub struct SumOut {
 pub struct Gca {
     /// The GCA number, 1 … 8.
     pub gca: usize,
-    /// The level, dB (−80 = OFF … 0).
+    /// The level, dB (−80 = OFF … +15; 0 = unity, the −15 mark).
     pub level_db: f64,
     pub on: bool,
     /// The strips on it, 1 … 128.

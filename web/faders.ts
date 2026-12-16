@@ -71,18 +71,24 @@ export const filtId = (ch: number) => {
  *  and the INTERCOM's), M466.149 … .228 for 49-128. Why: the same as insert_module of the TAP. */
 export const compId = (ch: number) => (ch > WIDE ? `M466.${100 + ch}` : ch > PLACED ? `M466.${50 + ch - PLACED}` : nth('M466', ch));
 /** The ranges of the fader and the AUX sends, dB. The bottom is off. Why: the same ranges as the TAP. */
-export const FADER_OFF = -80, FADER_MAX = 0, AUX_OFF = -60, AUX_MAX = 10;
+export const FADER_OFF = -80, FADER_MAX = 15, AUX_OFF = -60, AUX_MAX = 10;
 /**
  * The taper of the P&G fader (user, 2026-12-07: "0 at the top", the photograph of the fader of the console): 0 at the
  * top, then the attenuation 5 10 15 20 30 40 50 60 70, down to ∞ (off, FADER_OFF). Each mark is where the scale of the
- * photograph has it (0 = the bottom of the travel, 1 = the top). FADER_RANGE in Faders.WBSps.ca/rust is the same −80 … 0.
+ * photograph has it (0 = the bottom of the travel, 1 = the top).
+ * The levels here are the gain: the top (mark 0) is +15 dB and unity (0 dB) is the mark −15, where a fader starts
+ * (user, 2026-12-16: "across all things 0 is the top and -15 is unity and the starting point").
+ * FADER_RANGE in Faders.WBSps.ca/rust is the same −80 … +15.
  *
  * Why: the cap must sit at the same mark as on the real fader.
  */
 export const FADER_TAPER: [number, number][] = [
-  [0, 1], [-5, 0.8784], [-10, 0.7621], [-15, 0.6315], [-20, 0.517], [-30, 0.3918], [-40, 0.2683], [-50, 0.1556],
-  [-60, 0.1002], [-70, 0.0465], [FADER_OFF, 0],
+  [15, 1], [10, 0.8784], [5, 0.7621], [0, 0.6315], [-5, 0.517], [-15, 0.3918], [-25, 0.2683], [-35, 0.1556],
+  [-45, 0.1002], [-55, 0.0465], [FADER_OFF, 0],
 ];
+/** Gives the level as the scale of the fader reads it: 0 at the top, −15 at unity. Why: the words of a fader agree with
+ *  its marks. */
+export const faderMark = (db: number): string => (db <= FADER_OFF ? 'OFF' : db === 0 ? '−15 dB (unity)' : db >= FADER_MAX ? '0 dB (full)' : `−${(FADER_MAX - db).toFixed(1)} dB`);
 /** Gives the position of the cap for a level in dB: 0 bottom … 1 top. Why: the faders draw the cap from the level. */
 export function faderPos(db: number): number {
   const v = Math.max(FADER_OFF, Math.min(FADER_MAX, db));

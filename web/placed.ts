@@ -8,7 +8,7 @@
  */
 
 import { placement, placementLive } from '../../src/modules/venue/current';
-import { PLACED, FADER_OFF, type FaderCh } from './faders';
+import { PLACED, FADER_OFF, FADER_MAX, type FaderCh } from './faders';
 
 /** Gives the live placement if channel n is one of its channels (25 … 48 are the user's own, never placed: user,
  *  2026-12-12). Why: a placed channel follows its position on the map. */
@@ -16,13 +16,13 @@ export const placedLive = (n: number) => (n <= PLACED ? placementLive() : null);
 /** Gives the placement if channel n is one of its channels. Why: a change on the fader moves the position too. */
 export const placed = (n: number) => (n <= PLACED ? placement() : null);
 /** Gives the level of the channel as the fader shows it: the level of position n of the placement (−60 off … +10, the
- *  top of the fader is 0), else the level of the channel (user, 2026-12-09: "these channels should reflect the
+ *  top of the fader is +15), else the level of the channel (user, 2026-12-09: "these channels should reflect the
  *  placement names", "and the levels"). */
 export function levelOf(c: FaderCh): number {
   const p = placedLive(c.ch);
   if (!p) return c.level_db;
   const v = p.level(c.ch);
-  return v <= -60 ? FADER_OFF : Math.min(0, v);
+  return v <= -60 ? FADER_OFF : Math.min(FADER_MAX, v);
 }
 /** Gives PAN from position n of the placement (its x), else the PAN of the channel. Why: PAN follows the map. */
 export function panOf(c: FaderCh): number {

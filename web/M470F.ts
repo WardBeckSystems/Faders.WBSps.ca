@@ -28,7 +28,7 @@ import { ELMA_GAIN } from '../../src/modules/elma-knob';
 import { PG_CAP, pgCapAttr } from '../../src/modules/pg-fader';
 import { racks } from '../../src/audio/engine/racks';
 import { flowOptions } from '../../src/modules/flow-options';
-import { faders, FADER_OFF, faderPos, AUX_OFF, AUX_MAX, type FaderCh, SUBS, SENS_MIN, SENS_MAX } from './faders';
+import { faders, FADER_OFF, FADER_MAX, faderPos, faderMark, AUX_OFF, AUX_MAX, type FaderCh, SUBS, SENS_MIN, SENS_MAX } from './faders';
 import { esc, dB, key, winkKey, wink, winkRow } from './strip-keys';
 import { levelOf, panOf, pullOf, pushOf, chName } from './placed';
 import { insKey, insRx } from './insert-return';
@@ -57,9 +57,9 @@ export const auxRot = (v: number) => ((Math.max(AUX_OFF, Math.min(AUX_MAX, v)) -
  *
  * The fader is a long black slot, the scale beside it, and the black cap. The cap has ribs across it, a bright edge at
  * each end where it rounds over, and a white line across the middle. The cap is 0.64 as wide as it is tall. Its line
- * sits on the mark: 0 at the top, ∞ (off) at the bottom (faders.ts FADER_TAPER).
+ * sits on the mark: 0 at the top, −15 at unity, ∞ (off) at the bottom (faders.ts FADER_TAPER).
  */
-const MF_MARKS: [number, string][] = [0, -5, -10, -15, -20, -30, -40, -50, -60, -70].map((d) => [d, String(-d)] as [number, string]).concat([[FADER_OFF, '∞']]);
+const MF_MARKS: [number, string][] = [0, -5, -10, -15, -20, -30, -40, -50, -60, -70].map((d) => [d + FADER_MAX, String(-d)] as [number, string]).concat([[FADER_OFF, '∞']]);
 /** Gives the scale of the fader (its marks). Why: the M470F and the M473 show the same scale. */
 export const MF_SCALE = `<span class="pgf-scale" aria-hidden="true">${MF_MARKS.map(([db, t]) => `<b style="--at:${pgPos(db)}"${t === '∞' ? ' class="pgf-inf"' : ''}>${t}</b>`).join('')}</span>`;
 /** Gives the red input selector: any MXL flow, but not the outputs of the rack. */
@@ -102,7 +102,7 @@ function faderPage(c: FaderCh): string {
     <div class="mf-fm" data-strip-meter="${c.ch}">
       <div class="mf-solo">${key('data-mf-key="solo"', !!c.solo, 'amber', 'SOLO', 'SOLO: while any channel is soloed, the masters and subs carry only the soloed ones')}</div>
       <div class="pgf mf-pg" style="--pos:${pgPos(levelOf(c))}">${MF_SCALE}${MF_SCALE.replace('class="pgf-scale"', 'class="pgf-scale pgf-scale-r"')}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
-        <input type="range" class="pgf-range" data-mf="lvl" min="0" max="1" step="0.001" value="${pgPos(levelOf(c)).toFixed(3)}" aria-label="${esc(`${c.ch} level`)}" title="${esc(`Level ${dB(levelOf(c), FADER_OFF)} (bottom = off; double-click: 0 dB, the top)`)}"${faders.online ? '' : ' disabled'}></div>
+        <input type="range" class="pgf-range" data-mf="lvl" min="0" max="1" step="0.001" value="${pgPos(levelOf(c)).toFixed(3)}" aria-label="${esc(`${c.ch} level`)}" title="${esc(`Level ${faderMark(levelOf(c))} (bottom = off; Ctrl + click or double-click: −15, unity)`)}"${faders.online ? '' : ' disabled'}></div>
       ${meterOf(c, 'mf-bars')}
     </div>
   </div>`;
