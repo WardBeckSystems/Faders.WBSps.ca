@@ -68,6 +68,12 @@ impl In {
         }
         a
     }
+    /// Lets all but the newest `n` frames go. Why: what waited in an input while it was not the clock is old audio.
+    fn keep(&mut self, n: usize) {
+        if let Some((h, len)) = self.r.as_ref().and_then(|r| r.head().map(|h| (h, r.len().max(1)))) {
+            self.cursor = (h + len - n.min(len)) % len;
+        }
+    }
     /// Reads `n` frames of each channel (empty when the flow was made again). Why: the worker mixes one block at a time.
     fn take(&mut self, n: usize) -> Vec<Vec<f64>> {
         // Do not read a flow that the engine made again after it opened. A read of the old (closed) flow makes its
@@ -134,8 +140,8 @@ fn ensure_outs() -> [Arc<MxlFlow>; 3] {
 /// Runs the rack: it opens the inputs and the returns, reads a block, mixes the strips and the sub-groups, and writes
 /// the buses. It never returns.
 ///
-/// Why: the mix must run all the time, also while no face shows it. The first open input is the clock; without
-/// one, the wall clock is the clock (silence out).
+/// Why: the mix must run all the time, also while no face shows it. An input that gives audio in real time is the clock
+/// (wbs_rackio lead.rs); without one, the wall clock is the clock.
 pub(crate) fn worker() {
     // Real-time first: a 1 ms loop must not wait behind the load (Ward-Beck-Audio-Tap#34).
     let _ = wbs_rackio::rt::promote(wbs_rackio::rt::PRIO);
@@ -145,7 +151,7 @@ pub(crate) fn worker() {
     // (STRIPS + g) * W + w. The flow is "" while the insert is out.
     let mut rets: Vec<In> = (0..(STRIPS + GROUPS) * W).map(|_| In::new("")).collect();
     let mut tries = Instant::now() - Duration::from_secs(10);
-    let mut quiet = Instant::now();
+    let mut lead = wbs_rackio::lead::Lead::new(RATE, Instant::now());
     let step = 1.0 - (-1.0 / (RAMP_S * RATE as f64)).exp();
     let outs = ensure_outs();
     // Talk into the AUX buses from the matrix of the INTERCOM (user, 2026-12-09: "I would like to be able to talk to
@@ -156,7 +162,7 @@ pub(crate) fn worker() {
     loop {
         // Asleep (#36: nothing needs the Tap): wait here. Then start from now, with each input at its head.
         if wbs_rackio::demand::wait_awake() {
-            quiet = Instant::now();
+            lead.reset(Instant::now());
             for i in ins.iter_mut().chain(rets.iter_mut()).chain(talk.iter_mut()) {
                 if let Some(r) = &i.r {
                     i.cursor = r.head().unwrap_or(i.cursor);
@@ -270,20 +276,14 @@ pub(crate) fn worker() {
                 r.error.clear();
             }
         }
-        // The clock is the first open input. Without one, the wall clock is the clock (silence).
-        let n = match ins.iter().position(|i| i.r.is_some()) {
-            Some(lead) => {
-                quiet = Instant::now();
-                ins[lead].avail()
-            }
-            None => {
-                let n = (RATE as f64 * quiet.elapsed().as_secs_f64()) as usize;
-                if n > 0 {
-                    quiet = Instant::now();
-                }
-                n.min(MAX_BLOCK)
-            }
-        };
+        // The clock: an input that gives frames in real time, else the wall clock (wbs_rackio lead.rs). Why not the first
+        // open input: channel 1 can be the EQ of our own sub-group, and then the bucket waited for itself (2026-12-16).
+        let avail: Vec<Option<usize>> = ins.iter_mut().map(|i| if i.r.is_some() { Some(i.avail()) } else { None }).collect();
+        let was = lead.at();
+        let n = lead.frames(&avail, MAX_BLOCK, Instant::now());
+        if let Some(i) = lead.at().filter(|_| lead.at() != was) {
+            ins[i].keep(n);
+        }
         if n == 0 {
             std::thread::sleep(Duration::from_millis(5));
             continue;
