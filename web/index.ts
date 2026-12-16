@@ -19,6 +19,7 @@ import { racks } from '../../src/audio/engine/racks';
 import { shownFrames, isShown, onShown } from '../../src/modules/visible-loop';
 import { faders, CHANNELS, SUBS, faderDb, faderPos, FADER_OFF } from './faders';
 
+import { pushRot } from '../../src/modules/elma-knob';
 import { m470fHtml, auxRot, sensRot, names, levelOf, pgPos, depthOf, panOf, pushOf, pullOf, placed, placedLive, tapeStack, setTapeStack, stackSource } from './M470F';
 import { placement, placementLive, onPlacement, type PlaceLink } from '../../src/modules/venue/current';
 import { onState } from '../../src/state/statebase';
@@ -203,8 +204,8 @@ export class FadersView {
     // The range of the fader is the position of the cap (0 … 1). The level comes from the P&G taper (faders.ts faderDb).
     const n = +r.closest<HTMLElement>('[data-mf-mod]')!.dataset.mfMod!, k = r.dataset.mf!, v = k === 'lvl' ? faderDb(+r.value) : +r.value;
     if (k === 'lvl') r.closest<HTMLElement>('.pgf')?.style.setProperty('--pos', r.value);
-    else if (k === 'pan' || k === 'push') r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${v * 135}deg`);
-    else if (k === 'pull') r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${v * 135}deg`);
+    else if (k === 'push' || k === 'pull') r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${pushRot(v)}deg`);
+    else if (k === 'pan') r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${v * 135}deg`);
     else r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${k === 'sens' ? sensRot(v) : auxRot(v)}deg`);
     const id = `${n}:${k}`, t = performance.now();
     if (!now && t - (this.last.get(id) ?? 0) < 66) return;
@@ -401,7 +402,7 @@ export class FadersView {
         const v = k === 'pull' ? pullOf(c) : k === 'sens' ? c.sens_db ?? 0 : aux ? c.aux[+aux[1] - 1]?.level_db : undefined;
         if (v === undefined || +r.value === v) return;
         r.value = String(v);
-        r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${k === 'pull' ? v * 135 : k === 'sens' ? sensRot(v) : auxRot(v)}deg`);
+        r.closest<HTMLElement>('.wr-pan')?.style.setProperty('--rot', `${k === 'pull' ? pushRot(v) : k === 'sens' ? sensRot(v) : auxRot(v)}deg`);
       });
     }
     if (!this.held) {
@@ -415,7 +416,7 @@ export class FadersView {
       });
       // PAN and PUSH from the position (dragged on the map).
       this.el.querySelectorAll<HTMLInputElement>('[data-mf-mod] input[data-mf="pan"], [data-mf-mod] input[data-mf="push"]').forEach((r) => {
-        const c = faders.ch(+r.closest<HTMLElement>('[data-mf-mod]')!.dataset.mfMod!), v = r.dataset.mf === 'pan' ? panOf(c) : pushOf(c), rot = `${(v * 135).toFixed(1)}deg`;
+        const c = faders.ch(+r.closest<HTMLElement>('[data-mf-mod]')!.dataset.mfMod!), push = r.dataset.mf === 'push', v = push ? pushOf(c) : panOf(c), rot = `${(push ? pushRot(v) : v * 135).toFixed(1)}deg`;
         const k = r.closest<HTMLElement>('.wr-pan');
         if (k && k.style.getPropertyValue('--rot') !== rot) { k.style.setProperty('--rot', rot); r.value = String(v); }
       });

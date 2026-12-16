@@ -24,7 +24,7 @@
  */
 
 import { stripBars, stripVu } from './strip-meter';
-import { ELMA_GAIN } from '../../src/modules/elma-knob';
+import { ELMA_GAIN, PAN_LAW, PUSH_LAW, PICK_LAW, pushRot } from '../../src/modules/elma-knob';
 import { PG_CAP, pgCapAttr } from '../../src/modules/pg-fader';
 import { racks } from '../../src/audio/engine/racks';
 import { flowOptions } from '../../src/modules/flow-options';
@@ -41,7 +41,7 @@ export { names, tapeStack, setTapeStack, stackSource, STACK_MAX, type StackedTap
 
 /** Gives an Elma knob with its range input and its label. Why: PAN, PUSH and PICK use the same knob. */
 const knob = (c: FaderCh, k: string, v: number, min: number, max: number, rot: number, label: string, title: string) =>
-  `<div class="mf-pan-col"><div class="wr-pan mf-pan" style="--rot:${rot}deg">${ELMA_GAIN}
+  `<div class="mf-pan-col"><div class="wr-pan mf-pan" style="--rot:${rot}deg">${k === 'pan' ? PAN_LAW : k === 'push' ? PUSH_LAW : k === 'pull' ? PICK_LAW : ''}${ELMA_GAIN}
       <input type="range" class="wr-mix-pan" data-mf="${k}" min="${min}" max="${max}" step="0.05" value="${v}" aria-label="${esc(`${c.ch} ${label}`)}" title="${esc(title)}"${faders.online ? '' : ' disabled'}></div>
     <span class="mf-lbl">${label}</span></div>`;
 
@@ -95,8 +95,8 @@ function faderPage(c: FaderCh): string {
          away"): PAN and PUSH where the placement's position n stands, PICK its height (was PULL, 2026-12-10) -->
     <div class="mf-knobs3">
     ${knob(c, 'pan', panOf(c), -1, 1, panOf(c) * 135, c.stereo ? 'BAL' : 'PAN', 'PAN: left … right (double-click: centre)')}
-    ${knob(c, 'push', pushOf(c), -1, 1, pushOf(c) * 135, 'PUSH', 'PUSH: closer … away (double-click: centre)')}
-    ${knob(c, 'pull', pullOf(c), -1, 1, pullOf(c) * 135, 'PICK', 'PICK: the height of the sound, left: pulled up off the floor, past half way: down (double-click: level)')}
+    ${knob(c, 'push', pushOf(c), -1, 1, pushRot(pushOf(c)), 'PUSH', 'PUSH: F front, closer … B back, away (double-click: centre)')}
+    ${knob(c, 'pull', pullOf(c), -1, 1, pushRot(pullOf(c)), 'PICK', 'PICK: the height of the sound, C ceiling … F floor (double-click: level)')}
     </div>
     </div>
     <div class="mf-fm" data-strip-meter="${c.ch}">
