@@ -147,8 +147,8 @@ fn parse_is_loose_and_errors() {
     assert_eq!(p(json!({"ch": 1, "aux": 5})).unwrap_err(), "aux must be 1 … 4");
     assert_eq!(p(json!({"ch": 1, "pan": "left"})).unwrap_err(), "pan must be a number (-1 … 1)");
     assert_eq!(p(json!({"ch": 1, "subs": {"9": true}})).unwrap_err(), "subs {n: bool}: n is 1 … 8");
-    assert_eq!(p(json!({"ch": 1, "flow": "wbs-faders-master"})).unwrap_err(), "channel 1 cannot take the rack's own output wbs-faders-master");
-    assert_eq!(p(json!({"group": 1, "flow": "wbs-faders-aux"})).unwrap_err(), "sub-group 1 cannot take the rack's own master or aux wbs-faders-aux");
+    assert_eq!(p(json!({"ch": 1, "flow": "wbs-faders-master"})).unwrap_err(), "channel 1 cannot take the bucket's own output wbs-faders-master");
+    assert_eq!(p(json!({"group": 1, "flow": "wbs-faders-aux"})).unwrap_err(), "sub-group 1 cannot take the bucket's own master or aux wbs-faders-aux");
     // `group` wins over `aux_master`, and that over `ch`.
     assert!(matches!(p(json!({"group": 1, "aux_master": 1, "ch": 1})).unwrap(), FadersPost::Group(_)));
     assert!(matches!(p(json!({"aux_master": 1, "ch": 1})).unwrap(), FadersPost::AuxMaster(_)));

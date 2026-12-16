@@ -245,7 +245,7 @@ pub(crate) fn worker() {
                 match Reader::open(&i.src) {
                     Some(rd) if (1..=MAX_CHANNELS).contains(&rd.channels()) => {
                         if rd.rate() != RATE {
-                            why.push(format!("{who}: {} Hz (the rack runs at 48 kHz)", rd.rate()));
+                            why.push(format!("{who}: {} Hz (the bucket runs at 48 kHz)", rd.rate()));
                         }
                         i.cursor = rd.head().unwrap_or(0);
                         {

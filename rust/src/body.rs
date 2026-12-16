@@ -210,7 +210,7 @@ fn flow(d: &Map<String, Value>, what: &str, own: &str) -> Result<Option<String>,
         Some(v) => {
             let v = v.as_str().ok_or("flow must be a flow id or \"\"")?.trim().to_string();
             if own_out(&v) {
-                return Err(format!("{what} cannot take the rack's {own} {v}"));
+                return Err(format!("{what} cannot take the bucket's {own} {v}"));
             }
             Ok(Some(v))
         }
