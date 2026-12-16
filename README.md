@@ -3,7 +3,7 @@
 Faders.WBSps.ca holds the faders of the Ward-Beck XTM console and the Tap plugin that mixes them.
 
 - The XTM shows them under the footer's **CONSOLE** drop-up: **FADERS**, **FADER ROUTE**, **SUMMING**, **CONSOLE EQ**
-  and the SUMMING FX racks.
+  and the SUMMING FX buckets.
 - The Ward-Beck Audio Tap does the mix (`/api/faders`, crate `wbs-faders`).
 - The user asked for it (user, 2026-12-06: "a rack of faders from the AMS81 … those should be called M470F for
   fader", "each should have two pages").
@@ -35,13 +35,13 @@ M470F (FADER page):
 
 | Control | What it does |
 |---|---|
-| Input selector | The MXL flow of the channel. The outputs of the rack are not in the list. |
+| Input selector | The MXL flow of the channel. The outputs of the bucket are not in the list. |
 | CH ON | Turns the channel on and off (also the PRE sends). |
 | SOLO | Solo in place. |
 | PAN · PUSH · PICK | Left … right, closer … away, and the height. On a placed channel they move its position on the map. Double-click: centre. |
 | Fader | 0 dB at the top, off (∞) at the bottom, with the P&G taper. Double-click: 0 dB. |
 | Meter | The bars of the AMS-81 (micro POD-22), or one vertical VU in the Ward-Beck.ca and McCurdy.ca themes |
-| ROUTE · EQ | ROUTE turns this channel to the other page. EQ opens the CONSOLE EQ rack at the bank of the channel. |
+| ROUTE · EQ | ROUTE turns this channel to the other page. EQ opens the CONSOLE EQ bucket at the bank of the channel. |
 | Name tape | Click it to type a name. A new source puts a new tape on top. Click the strip of an old tape to go back to its source. |
 
 M470R (ROUTE page):
@@ -58,7 +58,7 @@ M470R (ROUTE page):
 M473 and M479 (SUMMING): INSERT, ON, the input selector, M1 · M2, AUX 1 … 4, the fader, the meter and the name tape;
 the M479 has ON and LEVEL for each AUX master. CHANNELS (M470B, from Channels.WBSps.ca) banks the console.
 
-Without the Tap, the racks are dim and the controls do nothing.
+Without the Tap, the buckets are dim and the controls do nothing.
 
 ## API
 

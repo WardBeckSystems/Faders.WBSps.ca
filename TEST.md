@@ -34,7 +34,7 @@ Start the Audio Tap (`http://localhost:8467`) and open the XTM.
 3. Open CONSOLE → FADER ROUTE. Make sure that each module shows MASTER 1 · 2, SUB 1 … 8 and AUX 1 … 4 with PRE (lit:
    before the fader).
 4. Hold the model number of an M470R. Make sure that the MIC panel opens (MAKER, MODEL, TYPE, PATTERN). Hold it
-   again: the rack comes back.
+   again: the bucket comes back.
 5. Open CONSOLE → SUMMING. Select a bus on an M473. Make sure that M1 / M2, the AUX sends and its fader route it to the
    masters and the auxes.
 
