@@ -111,8 +111,8 @@ function faderPage(c: FaderCh): string {
 /**
  * Gives the ROUTE page, with the layout of the M520 (user, 2026-12-06: "look at the M470A", "the WINK buttons are
  * needed", "for the pre and the On button look at the M520 how the aux is done", "master is M1 and M2", "make 8
- * subs"): M1 · M2 and SUB 1-8 as wink keys side by side, then AUX 1 … 4 from the top down. Each AUX has an ON key above
- * a PRE / PST key, left of its level knob.
+ * subs"): M1 · M2 and SUB 1-8 as wink keys side by side, then AUX 1 … 4 from the top down. Each AUX is one
+ * row: PRE / PST, its level knob, its name, ON (user, 2026-12-16: "the ON on the right of the text").
  */
 function routePage(c: FaderCh): string {
   const sub = Array.from({ length: SUBS }, (_, i) => !!c.subs[i]);

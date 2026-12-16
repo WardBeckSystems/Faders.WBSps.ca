@@ -36,8 +36,8 @@ const vuTheme = (): boolean => {
   return vu;
 };
 
-/** One strip meter: its key, its bars, its needle, its VU and its module. */
-interface Strip { key: string; rack: Pod22Rack8 | null; needle: Element | null; vu: HTMLElement | null; mod: HTMLElement }
+/** One strip meter: its key, its bars, the SVGs of bars that stretch (the M470R's), its needle, its VU and its module. */
+interface Strip { key: string; rack: Pod22Rack8 | null; tall: HTMLCollectionOf<SVGSVGElement> | null; needle: Element | null; vu: HTMLElement | null; mod: HTMLElement }
 
 /** The meters of each strip below a root, after a render: `[data-strip-meter="<key>"]` holds `.strip-bars` and
  *  `.strip-vu`. Why: the FADERS and SUMMING views move all their meters in one paint. */
@@ -51,7 +51,7 @@ export class StripMeters {
     this.strips = [...root.querySelectorAll<HTMLElement>('[data-strip-meter]')].map((m) => {
       const bars = m.querySelector<HTMLElement>('.strip-bars');
       const vuEl = m.querySelector<HTMLElement>('.strip-vu');
-      return { key: m.dataset.stripMeter!, rack: bars ? new Pod22Rack8(bars) : null, needle: vuEl?.querySelector('.ir-vu-needle') ?? null, vu: vuEl, mod: m.closest<HTMLElement>('.wbs-mod') ?? m };
+      return { key: m.dataset.stripMeter!, rack: bars ? new Pod22Rack8(bars) : null, tall: bars?.classList.contains('mf-route-bars') ? bars.getElementsByTagName('svg') : null, needle: vuEl?.querySelector('.ir-vu-needle') ?? null, vu: vuEl, mod: m.closest<HTMLElement>('.wbs-mod') ?? m };
     });
     // The content box of each module comes from its ResizeObserver, after the layout of the page and before its paint.
     // Nothing is read from the page here (XTM#66: the first size() of a render forced approx. 0.5 s of layout on a page
@@ -77,7 +77,12 @@ export class StripMeters {
       const lv = levels(s.key);
       if (needle) {
         if (s.needle) moveVane(s.needle, lv && lv.length ? Math.max(...lv) + 18 : -30);
-      } else s.rack?.render(lv ? { peak: lv, rms: lv } : null);
+      } else {
+        s.rack?.render(lv ? { peak: lv, rms: lv } : null);
+        // The M470R's bars fill the height beside its keys (faders.css .mf-route-bars): only their height stretches. The
+        // render draws the SVG, so the attribute is set after it.
+        if (s.tall) for (const g of s.tall) if (!g.hasAttribute('preserveAspectRatio')) g.setAttribute('preserveAspectRatio', 'none');
+      }
     }
   }
 }
