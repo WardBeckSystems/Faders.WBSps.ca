@@ -3,11 +3,11 @@
 <!-- made:top -->
 | Module | What it does | Live module | Archive document | Core code |
 |---|---|---|---|---|
-| **M470F Fader Module** | ONE CONSOLE CHANNEL: ON, PAN, FADER, METER | [#faders](https://xtm.wbsps.ca/#faders) | new; from [M470](https://github.com/WardBeckSystems/MODULES.INPUT-PRE-AMPS.M470-Input-Module) | [wbs-faders](https://github.com/WardBeckSystems/Faders.WBSps.ca/tree/main/rust/src) |
-| **M470R Assignment Module** | THE BUSES AND AUX SENDS OF ONE CHANNEL | [#fadersroute](https://xtm.wbsps.ca/#fadersroute) | new; from [M470](https://github.com/WardBeckSystems/MODULES.INPUT-PRE-AMPS.M470-Input-Module) | [wbs-faders](https://github.com/WardBeckSystems/Faders.WBSps.ca/tree/main/rust/src) |
-| **M473 Submaster Module** | ONE SUB GROUP TO THE MASTERS AND AUXES | [#summing](https://xtm.wbsps.ca/#summing) | [M473](https://github.com/WardBeckSystems/MODULES.SUMMING.M473-Submaster-Module) | [wbs-faders](https://github.com/WardBeckSystems/Faders.WBSps.ca/tree/main/rust/src) |
-| **M479 AUX Summing Module** | THE FOUR AUX MASTERS, EACH WITH A VU | [#summing](https://xtm.wbsps.ca/#summing) | [M479](https://github.com/WardBeckSystems/MODULES.SUMMING.M479-Dual-Auxiliary-Module) | [wbs-faders](https://github.com/WardBeckSystems/Faders.WBSps.ca/tree/main/rust/src) |
-| **M470G GCA Master Module** | ONE FADER FOR A GROUP OF CHANNELS | [#gca](https://xtm.wbsps.ca/#gca) | new; from [M470](https://github.com/WardBeckSystems/MODULES.INPUT-PRE-AMPS.M470-Input-Module) | [wbs-faders](https://github.com/WardBeckSystems/Faders.WBSps.ca/tree/main/rust/src) |
+| **M470F Fader Module** | ONE CONSOLE CHANNEL: ON, PAN, FADER, METER | [#faders](https://xtm.wbsps.ca/#faders) | new; from [M470](https://github.com/WardBeckSystems/MODULES.INPUT-PRE-AMPS.M470-Input-Module) | [wbs-faders](https://github.com/WardBeckSystems/M470F-Faders.WBSps.ca/tree/main/rust/src) |
+| **M470R Assignment Module** | THE BUSES AND AUX SENDS OF ONE CHANNEL | [#fadersroute](https://xtm.wbsps.ca/#fadersroute) | new; from [M470](https://github.com/WardBeckSystems/MODULES.INPUT-PRE-AMPS.M470-Input-Module) | [wbs-faders](https://github.com/WardBeckSystems/M470F-Faders.WBSps.ca/tree/main/rust/src) |
+| **M473 Submaster Module** | ONE SUB GROUP TO THE MASTERS AND AUXES | [#summing](https://xtm.wbsps.ca/#summing) | [M473](https://github.com/WardBeckSystems/MODULES.SUMMING.M473-Submaster-Module) | [wbs-faders](https://github.com/WardBeckSystems/M470F-Faders.WBSps.ca/tree/main/rust/src) |
+| **M479 AUX Summing Module** | THE FOUR AUX MASTERS, EACH WITH A VU | [#summing](https://xtm.wbsps.ca/#summing) | [M479](https://github.com/WardBeckSystems/MODULES.SUMMING.M479-Dual-Auxiliary-Module) | [wbs-faders](https://github.com/WardBeckSystems/M470F-Faders.WBSps.ca/tree/main/rust/src) |
+| **M470G GCA Master Module** | ONE FADER FOR A GROUP OF CHANNELS | [#gca](https://xtm.wbsps.ca/#gca) | new; from [M470](https://github.com/WardBeckSystems/MODULES.INPUT-PRE-AMPS.M470-Input-Module) | [wbs-faders](https://github.com/WardBeckSystems/M470F-Faders.WBSps.ca/tree/main/rust/src) |
 <!-- /made:top -->
 
 Faders.WBSps.ca holds the faders of the Ward-Beck XTM console and the Tap plugin that mixes them.
@@ -274,7 +274,7 @@ All of them, with their values now: `GET /api/params`.
 <!-- made:hooks -->
 ### DSP and engine
 
-Crate [`wbs-faders`](https://github.com/WardBeckSystems/Faders.WBSps.ca/tree/main/rust/src)
+Crate [`wbs-faders`](https://github.com/WardBeckSystems/M470F-Faders.WBSps.ca/tree/main/rust/src)
 
 <details>
 <summary>71 public items</summary>

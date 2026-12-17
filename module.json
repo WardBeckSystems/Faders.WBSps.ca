@@ -7,7 +7,7 @@
       "view": "faders",
       "archive": null,
       "from": "M470",
-      "core": { "repo": "WardBeckSystems/Faders.WBSps.ca", "path": "rust/src", "crate": "wbs-faders" },
+      "core": { "repo": "WardBeckSystems/M470F-Faders.WBSps.ca", "path": "rust/src", "crate": "wbs-faders" },
       "engine": { "plugin": "faders", "device": "ch*" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
@@ -26,7 +26,7 @@
       "view": "fadersroute",
       "archive": null,
       "from": "M470",
-      "core": { "repo": "WardBeckSystems/Faders.WBSps.ca", "path": "rust/src", "crate": "wbs-faders" },
+      "core": { "repo": "WardBeckSystems/M470F-Faders.WBSps.ca", "path": "rust/src", "crate": "wbs-faders" },
       "engine": { "plugin": "faders", "device": "ch*" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
@@ -46,7 +46,7 @@
       "view": "summing",
       "archive": "M473",
       "from": null,
-      "core": { "repo": "WardBeckSystems/Faders.WBSps.ca", "path": "rust/src", "crate": "wbs-faders" },
+      "core": { "repo": "WardBeckSystems/M470F-Faders.WBSps.ca", "path": "rust/src", "crate": "wbs-faders" },
       "engine": { "plugin": "faders", "device": "sg*" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
@@ -65,7 +65,7 @@
       "view": "summing",
       "archive": "M479",
       "from": null,
-      "core": { "repo": "WardBeckSystems/Faders.WBSps.ca", "path": "rust/src", "crate": "wbs-faders" },
+      "core": { "repo": "WardBeckSystems/M470F-Faders.WBSps.ca", "path": "rust/src", "crate": "wbs-faders" },
       "engine": { "plugin": "faders", "device": "aux*" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
@@ -82,7 +82,7 @@
       "view": "gca",
       "archive": null,
       "from": "M470",
-      "core": { "repo": "WardBeckSystems/Faders.WBSps.ca", "path": "rust/src", "crate": "wbs-faders" },
+      "core": { "repo": "WardBeckSystems/M470F-Faders.WBSps.ca", "path": "rust/src", "crate": "wbs-faders" },
       "engine": { "plugin": "faders", "device": "gca*" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
