@@ -1,16 +1,16 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * The microphone of the M470R: its catalogue, the mic of each channel, and the MIC and SET boards.
+ * The microphone of the M470R: its catalogue, the mic of each channel, and its part of the circuit board.
  *
  * Why: the user asked for it (user, 2026-12-06: "on the M470R a microphone editor when the M470R is opened up",
  * "inside I want to see the mic type", "and I want to see the maker and model", "all of these microphones from
- * like.audio … to be referenced and available"). Hold the model number of the M470R: the module goes to rack position
- * 1, and the rest of the rack shows its inside, as for the deep settings of a module (src/modules/deep-panel.ts):
+ * like.audio … to be referenced and available"). Hold the model number of the M470R (or push TRANSDUCER): its circuit
+ * board (src/modules/module-board.ts) has:
  *
- * - MIC (5): the mic drawn in silk screen, with its polar pattern on it. The drawings come from the
+ * - CIRCUIT: the mic drawn in silk screen, with its polar pattern on it. The drawings come from the
  *   Microphones.Like.audio submodule (drawings/render.js: body + pattern), through the XTM shell
  *   (src/modules/mic-drawings.ts).
- * - SET (4): MAKER and MODEL (BACK / NEXT rings; a click on the screen lists all), its TYPE, and its PATTERN (a ring
+ * - SETTINGS: MAKER and MODEL (BACK / NEXT rings; a click on the screen lists all), its TYPE, and its PATTERN (a ring
  *   of the patterns of the mic when it has more than one).
  *
  * The catalogue is public/microphones.json (tools/build-mics.mjs makes it from Research/microphones.json of the
@@ -19,7 +19,7 @@
  */
 
 import { stepHtml, paintStep, stepScreenClick, type StepOpt } from '../../src/views/xtm/lib/dot-step';
-import { pcbOf } from '../../src/modules/deep-panel';
+import { boardChanged, type Extra } from '../../src/modules/board-parts';
 import { renderPatterns, BODIES, PATTERNS } from '../../src/modules/mic-drawings';
 
 /** Gives the SVG of `name` from a set of drawings. Why: the bodies and the patterns are found by their file names. */
@@ -109,24 +109,27 @@ export function micTape(n: number): string {
 const shown = (title: string, id: string) =>
   `<div class="wbs-mod-grp dm-step mic-ro" data-title="${title}" data-step="${id}"><span class="dm-step-scr"></span></div>`;
 
-/** Gives the mic boards after the M470R: MIC (5) and SET (4), a full rack with the module. Why: index.ts shows them when the mic opens. */
-export function micPanelHtml(n: number): string {
+/** Gives what the M470R of channel n adds to its circuit board: the drawing of the mic on CIRCUIT, its rings on SETTINGS. */
+export function micExtra(n: number): Extra {
   const name = `${n > 8 ? 'ST' : 'CH'} ${n}`;
-  const m = micOf(n);
-  const board = (units: number, cls: string, label: string, body: string, foot: string) =>
-    `<section class="ir-deep ir-pcb wbs-mod mic-board ${cls}" data-mic-board="${n}" data-rack-units="${units}" style="--rack-units:${units};--pcb:${pcbOf('M470R')}" aria-label="${label}">
-      <div class="wbs-mod-top"><span>M470R</span><span>${label}</span></div>${body}<div class="ir-pcb-foot">${foot}</div></section>`;
-  const pats = (m?.patterns.length ?? 0) > 1;
-  return board(5, 'mic-art', `${name} MIC`, `<div class="mic-draw">${drawing(n, m)}</div>`, 'MICROPHONE')
-    + board(4, 'mic-set', 'SET',
-      `<div class="mic-rings">
+  return {
+    params: true,
+    parts() {
+      loadMics(boardChanged);
+      const m = micOf(n);
+      return {
+        circuit: `<div class="mic-draw">${drawing(n, m)}</div>`,
+        settings: `<div class="mic-set mic-rings">
         ${stepHtml('MAKER', 'maker', `${name} microphone maker`)}
         ${stepHtml('MODEL', 'model', `${name} microphone model`)}
         ${shown('TYPE', 'type')}
-        ${pats ? stepHtml('PATTERN', 'pattern', `${name} polar pattern`) : shown('PATTERN', 'pattern')}
-      </div>
-      <button type="button" class="wbs-key mic-close" data-module-page="M470" title="The M470's back end, its repo and the consoles it came from">BACK END</button>
-      <button type="button" class="wbs-key mic-close" data-deep-close title="Back to the bucket (Escape, or hold the model number again)">CLOSE</button>`, 'MICROPHONE LIKE.AUDIO');
+        ${(m?.patterns.length ?? 0) > 1 ? stepHtml('PATTERN', 'pattern', `${name} polar pattern`) : shown('PATTERN', 'pattern')}
+      </div>`,
+      };
+    },
+    drawn: (root) => paintMicPanel(root, n),
+    wire: (root) => root.addEventListener('click', (e) => micClick(e, n, () => { boardChanged(); paintMicPanel(root, n); })),
+  };
 }
 
 /** Gives a name on the two rows of eight of a screen: whole words where they fit, a longer word with a hyphen
@@ -155,7 +158,7 @@ const ringsOf = (n: number, step: string): StepOpt[] => {
   return asOpts(m?.patterns ?? [], patName);
 };
 
-/** Paints the screens with the mic of the channel. Call it after micPanelHtml. */
+/** Paints the screens with the mic of the channel. Call it after the parts are drawn. */
 export function paintMicPanel(el: HTMLElement, n: number): void {
   const c = CHOSEN[n], m = micOf(n);
   for (const grp of el.querySelectorAll<HTMLElement>('.mic-set .dm-step')) {

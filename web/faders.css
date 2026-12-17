@@ -95,10 +95,8 @@
 /* M1 red, M2 green (user, 2026-12-06: "M1 IS red"; 2026-12-07: "m2 is green"), the SUBs yellow */
 .mf-wink.mf-wink-red { --mf-lamp: radial-gradient(ellipse at 50% 40%, #ffd2c2, #ef4444 45%, #b42318 75%, #6f140c); --mf-glow: rgba(239, 68, 68, 0.55); }
 .mf-wink.mf-wink-green { --mf-lamp: radial-gradient(ellipse at 50% 40%, #d4ffd9, #34d066 45%, #15803d 75%, #0b4a22); --mf-glow: rgba(34, 197, 94, 0.55); }
-/* The M470R's microphone (mic-panel.ts): hold its model number; the mic drawn in silk screen with its pattern over
-   it (MIC, 5 units), MAKER · MODEL · TYPE · PATTERN on dot-matrix screens (SET, 4 units) */
-.mf-route > .wbs-mod-top > span:last-child { cursor: pointer; border-radius: 2px; transition: box-shadow 0.6s linear; }
-.mf-route > .wbs-mod-top > span:last-child.ir-holding { box-shadow: inset 0 -2px 0 var(--wbs-legend, #ea580c), 0 0 8px var(--wbs-legend, #ea580c); }
+/* The M470R's microphone on its circuit board (mic-panel.ts): the mic drawn in silk screen with its pattern over it on
+   CIRCUIT, MAKER · MODEL · TYPE · PATTERN on dot-matrix screens on SETTINGS */
 .mic-draw { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; color: #f4f7f2; }
 .mic-draw > svg { width: 100%; height: 100%; max-height: 100%; }
 .mic-none { font: 800 0.9rem 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing: 0.08em; opacity: 0.7; text-align: center; }
@@ -106,7 +104,6 @@
 .mic-rings > .wbs-mod-grp[data-title]::before { height: auto; font-size: 0.72rem; line-height: 1.2; }
 .mic-rings .dm-step .dm-step-scr, .mic-rings .dm-step .dm-step-keys { max-width: none; }
 .mic-ro .dm-step-scr { cursor: default; }
-.mic-close { align-self: flex-end; width: auto; padding: 0 12px; }
 /* the M470R's meter: the channel's bars, vertical, right beside its routing keys (user, 2026-12-08) */
 .mf-route-top { flex: none; display: flex; align-items: stretch; justify-content: center; gap: 4px; }
 .mf-route-bars { position: static; left: auto; padding: 2px 0; }

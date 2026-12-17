@@ -25,7 +25,8 @@ import { placement, placementLive, onPlacement, type PlaceLink } from '../../src
 import { onState } from '../../src/state/statebase';
 import { installPgDefs } from '../../src/modules/pg-fader';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
-import { micPanelHtml, paintMicPanel, micClick, loadMics, anyMic } from './mic-panel';
+import { micExtra, loadMics, anyMic } from './mic-panel';
+import { boardSource, openBoardOf } from '../../src/modules/board-parts';
 import { channelsHtml, channelsClick, consoleViews, bankOf, BANK, banksPerRow, GAP_HTML } from '../../src/modules/channels-bank';
 
 /**
@@ -65,9 +66,6 @@ export class FadersView {
   /** The client stamp of the last paint. */
   private stamp = -1;
   private last = new Map<string, number>(); // The time of the last send of each control (approx. 15 a second).
-  /** The channel whose microphone is open (hold the model number of the M470R), null: the rack. */
-  private mic: number | null = null;
-  private holdTimer = 0;
   /** `routeRack`: the FADERS ROUTE rack, with each M470F on its ROUTE page (user, 2026-12-06: "When the faders are on
    *  the bottom the routing should open up top", "and visa versa"). */
   /** The channels turned to their EQ face, in this rack only (user, 2026-12-13: "pushing these eq buttons should only
@@ -94,12 +92,20 @@ export class FadersView {
     // A name or a tape changed in another window (the statebase). Only the keys of the faders, of the placement and the
     // names (user, 2026-12-10: "when i let go of a fader things get slow": each statebase change built all the strips again).
     onState((k) => /^xtm\.(faders|placement)|names/.test(k), () => this.renderSoon());
-    this.fromAddress();
     this.render();
-    window.addEventListener('hashchange', () => this.fromAddress());
-    window.addEventListener('xtm-address', () => this.fromAddress());
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.mic !== null && this.el.offsetParent !== null) this.openMic(null); });
-    this.el.addEventListener('pointerdown', (e) => this.hold(e));
+    // The circuit board of a strip (hold its model number; src/modules/module-board.ts): its channel is its copy, and the
+    // M470R has its microphone on it. #mix/mxl/m470r.3 opens it again.
+    boardSource({
+      root: this.el,
+      of: (mod) => {
+        const n = +(mod.dataset.mfMod ?? 0), route = mod.classList.contains('mf-route');
+        return n ? { id: `${route ? 'm470r' : 'm470f'}${n > 1 ? `.${n}` : ''}`, model: route ? 'M470R' : 'M470F', copy: n, open: async () => ({ ...(route ? micExtra(n) : { parts: () => ({}) }), stages: ['SENS', 'EQ', 'COMP', 'INSERT', '*'], levels: () => this.boardLevels(n) }) } : null;
+      },
+      find: (id) => {
+        const m = /^m470([rf])(?:\.(\d+))?$/.exec(id);
+        return m ? this.el.querySelector<HTMLElement>(`${m[1] === 'r' ? '.mf-route' : '.mf-mod:not(.mf-route)'}[data-mf-mod="${m[2] ?? 1}"]`) : null;
+      },
+    });
     this.el.addEventListener('change', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-mf-ch]');
       if (t) faders.set({ ch: +t.dataset.mfCh!, flow: t.value });
@@ -136,8 +142,6 @@ export class FadersView {
     this.el.addEventListener('click', (e) => {
       // CHANNELS: the console to another bank. On the FADER ROUTE rack, ROUTE / EQ / FADER turn the rack.
       if (channelsClick(e, this.routeRack ? 'fadersroute' : 'faders')) return;
-      if ((e.target as HTMLElement).closest('[data-deep-close]')) { this.openMic(null); return; }
-      if (this.mic !== null && micClick(e, this.mic, () => this.render())) return;
       const nm = (e.target as HTMLElement).closest<HTMLElement>('.mf-name[data-mtape]');
       if (nm) {
         e.stopPropagation();
@@ -152,7 +156,7 @@ export class FadersView {
       const mod = b?.closest<HTMLElement>('[data-mf-mod]');
       if (!b || !mod) return;
       const n = +mod.dataset.mfMod!, k = b.dataset.mfKey!, c = faders.ch(n);
-      if (k === 'mic') { this.openMic(this.mic === n ? null : n); return; } // TRANSDUCER: the microphone panel.
+      if (k === 'mic') { openBoardOf(mod); return; } // TRANSDUCER: the microphone, on the circuit board.
       if (k === 'gcas') { window.dispatchEvent(new CustomEvent('xtm-rack-swap', { detail: { from: this.rackKey, to: 'gca', page: 0 } })); return; }
       if (k === 'gca') { if (faders.online) faders.set({ ch: n, gca: ((c.gca ?? 0) + 1) % 9 }); this.render(); return; }
       if (k === 'eq' && CONSOLE_EQ_FACES[n - 1]) {
@@ -244,41 +248,14 @@ export class FadersView {
   /** Builds once in the next frame, for all requests (a placement change made three: its pick, its poll, the statebase). */
   private renderSoon(): void { if (!this.soon) this.soon = requestAnimationFrame(() => { this.soon = 0; this.render(); }); }
 
-  /** Opens (or closes) the microphone of an M470R when its model number is held for 0.6 s. Why: the deep settings of the module. */
-  private hold(e: PointerEvent): void {
-    const model = (e.target as HTMLElement).closest<HTMLElement>('.mf-route > .wbs-mod-top > span:last-child');
-    const n = model?.closest<HTMLElement>('[data-mf-mod]')?.dataset.mfMod;
-    if (!model || !n || e.button !== 0) return;
-    model.classList.add('ir-holding');
-    const stop = () => { window.clearTimeout(this.holdTimer); model.classList.remove('ir-holding'); };
-    this.holdTimer = window.setTimeout(() => { stop(); this.openMic(this.mic === +n ? null : +n); }, 600);
-    model.addEventListener('pointerup', stop, { once: true });
-    model.addEventListener('pointerleave', stop, { once: true });
-    model.addEventListener('pointercancel', stop, { once: true });
-  }
-
-  /** Opens the microphone of channel n (null: back to the rack), with the address #<view>/<skin>/m470r.<n>, as for deep settings. */
-  private openMic(n: number | null): void {
-    this.mic = n;
-    this.render();
-    const [view = '', skin = ''] = location.hash.slice(1).split('/');
-    const id = n === null ? '' : n === 1 ? 'm470r' : `m470r.${n}`;
-    const want = `#${view}${skin || id ? `/${skin}` : ''}${id ? `/${id}` : ''}`;
-    if (view && location.hash !== want) history.replaceState(null, '', `${location.pathname}${location.search}${want}`);
-  }
-
-  /** Opens the microphone of the M470R in the address (#mix/mxl/m470r.3) if the address is for this view, else closes it. */
-  private fromAddress(): void {
-    const [view = '', , named = ''] = location.hash.slice(1).split('/');
-    const mine = view === (this.routeRack ? 'fadersroute' : 'faders');
-    const m = /^m470r(?:\.(\d+))?$/i.exec(named);
-    const want = m ? +(m[1] ?? 1) : null;
-    if (want !== null && (!mine || want < 1 || want > CHANNELS)) return;
-    if (want !== this.mic && (want !== null || !named)) { this.mic = want; this.render(); }
+  /** The level after the fader of channel n, and the buses that it feeds. Why: the face has them, so its circuit board asks the Tap for the input only. */
+  private boardLevels(n: number): { online: boolean; out: number[] | null; from: string; to: string } {
+    const c = faders.ch(n), to = [c.m1 && 'M1', c.m2 && 'M2', ...c.subs.map((s, i) => s && `SUB ${i + 1}`)].filter(Boolean).join(' ');
+    return { online: faders.online, out: c.flow ? c.dbfs : null, from: '', to: to || 'NO BUS' };
   }
 
   /**
-   * Draws the rack, or the M470R with its microphone boards. It holds back while a control is in the hand, a tape is
+   * Draws the rack. It holds back while a control is in the hand, a tape is
    * edited, or the rack is hidden.
    *
    * Why: a change of shape needs new modules. Only the changed modules are drawn again (src/modules/rack-patch.ts).
@@ -297,19 +274,8 @@ export class FadersView {
     if (anyMic()) loadMics(() => this.render()); // The mic sketches of the scribble strips (once: loadMics keeps it).
     if (this.held || tapeBusy(this.el)) { this.owed = true; return; }
     // (#66: FADER ROUTE behind FADERS was drawn again with it, at each change from the TAP while it opened.)
-    if (this.built && this.mic === null && !isShown(this.el)) { this.owed = true; return; }
+    if (this.built && !isShown(this.el)) { this.owed = true; return; }
     this.owed = false;
-    if (this.mic !== null) {
-      // The M470R in the first place of the rack, its microphone over the rest (as the deep settings of a module).
-      const n = this.mic;
-      loadMics(() => this.render());
-      this.built = '';
-      this.el.innerHTML = `<div class="wbs-bay mf-bay ir-deep-on">${m470fHtml(n, true)}${micPanelHtml(n)}</div>`;
-      paintMicPanel(this.el, n);
-      this.meters.bind(this.el);
-      this.stamp = -1;
-      return;
-    }
     // A channel on a new source: a new tape on the old one (tape-stack.ts stackSource).
     if (faders.online) for (let i = 1; i <= CHANNELS; i++) stackSource(faders.ch(i));
     // Each FADERS bank ends with its CHANNELS module (Channels.WBSps.ca), in the space that its rack of ten has, with
@@ -367,7 +333,7 @@ export class FadersView {
    * without it is on screen, so its bank is built now (the panel has the module's place and width, so nothing moves).
    */
   private drawShown(): void {
-    if (this.mic !== null || !this.el.classList.contains('rack-fitted')) return; // before the first fit no tab is known
+    if (!this.el.classList.contains('rack-fitted')) return; // before the first fit no tab is known
     let more = false;
     this.el.querySelectorAll<HTMLElement>('[data-mf-shell]:not(.rack-spill)').forEach((m) => {
       const b = bankOf(+m.dataset.mfMod!);
