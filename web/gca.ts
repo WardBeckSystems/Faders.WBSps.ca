@@ -31,7 +31,7 @@ export const gcaName = (n: number) => gcaNames.text[String(n)] || `GCA ${n}`;
 export function m470gHtml(n: number): string {
   const g = faders.gca(n);
   const chs = g.strips.length
-    ? g.strips.map((c) => `<button type="button" class="wbs-key gca-ch lit" data-gca-off="${c}" title="${esc(`${chName(c)} is on ${gcaName(n)}: push to take it off`)}">${c}</button>`).join('')
+    ? g.strips.map((c) => `<button type="button" class="wbs-key gca-ch active" data-gca-off="${c}" title="${esc(`${chName(c)} is on ${gcaName(n)}: push to take it off`)}">${c}</button>`).join('')
     : '<span class="gca-none">NO CHANNELS</span>';
   return `<section class="wbs-mod mf-mod sg-mod gca-mod${faders.online ? '' : ' ir-idle'}" data-gca-mod="${n}" aria-label="${esc(`M470G GCA ${n}`)}">
     <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>M470G</span></div>

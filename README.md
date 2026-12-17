@@ -3,7 +3,7 @@
 Faders.WBSps.ca holds the faders of the Ward-Beck XTM console and the Tap plugin that mixes them.
 
 - The XTM shows them under the footer's **CONSOLE** drop-up: **FADERS**, **FADER ROUTE**, **SUMMING**, **CONSOLE EQ**
-  and the SUMMING FX buckets.
+  SUMMING FX and GCA.
 - The Ward-Beck Audio Tap does the mix (`/api/faders`, crate `wbs-faders`).
 - The user asked for it (user, 2026-12-06: "a rack of faders from the AMS81 … those should be called M470F for
   fader", "each should have two pages").
@@ -14,19 +14,30 @@ Faders.WBSps.ca holds the faders of the Ward-Beck XTM console and the Tap plugin
 | **M470R** (ROUTE page) | The assigns of the same channel: M1 · M2, SUB 1 … 8, SENS, INSERT, TRANSDUCER and AUX 1 … 4 |
 | **M473** | One sub-group: SUB n of the console plus a flow of any width, folded to stereo, onto the masters and the auxes |
 | **M479** | The four AUX masters, each with a square VU |
-| CONSOLE EQ | The EQ insert of each channel: M462B / M462A / M462, six banks of eight |
+| **M470G** | One GCA master: its fader turns all the channels on it up or down together. No audio goes through it |
+| CONSOLE EQ | The EQ insert of each channel: M462B / M462A / M462, sixteen banks of eight |
 | SUMMING FX | The EQ (M462B) and the compressor (M466 + M466M) of each sub-group |
+
+## How to use
+
+Start with the M470F: it makes the first sound. Then push ROUTE on it for the M470R, where the channel gets its buses.
+SUMMING has the sub-groups and the AUX masters. GCA has the group faders: push the GCA key of a channel until it shows
+the number of the GCA that you want. After GCA 8 the key goes back to none.
+
+A fader at 15 is at unity: the sound goes through as it is. A fader at 0 is 15 dB louder. A double-click on a fader puts
+it back to 15. The Ward-Beck.com look shows no numbers: there, unity is the line at REF.
 
 ## The channels
 
-- Channels 1 … 48 are mono: the first channel of an MXL flow. Channel n is position n of the placement: its name,
+- Channels 1 … 128 are mono: the first channel of an MXL flow. Channel n is position n of the placement: its name,
   level, PAN, PUSH and PICK follow the map.
-- Channels 25 … 48 are not placed (user, 2026-12-12: "channel 25-48 … not placed. just wild user specific usages").
+- Channels 25 … 128 are not placed (user, 2026-12-12: "channel 25-48 … not placed. just wild user specific usages").
 - A channel costs nothing until a flow is assigned to it: the Tap wires its inserts and runs its DSP only while it has a
   flow.
 - The signal path of a channel: SENSITIVITY → EQ → COMPRESSOR → INSERT → fader → the buses.
 - The EQ of CH 1-8 is M462B.11 … .18, of 9-16 M462A.11 … .18, of 17-24 M462.11 … .18. CH 25-48 use the same models at
   .51 … .58. The COMPRESSOR of CH n is M466.n (CH 25-48: M466.51 … .74).
+- CH 49-128 use copy 100 + n of both, and the EQ model goes round by bank: M462B.149, M462A.157, M462.165 and on.
 - SOLO is solo in place: MASTER and SUB carry only the soloed strips. The AUX sends do not change.
 
 ## Controls
@@ -41,7 +52,8 @@ M470F (FADER page):
 | PAN · PUSH · PICK | Left … right, closer … away, and the height. On a placed channel they move its position on the map. Double-click: centre. |
 | Fader | 0 dB at the top, off (∞) at the bottom, with the P&G taper. Double-click: 0 dB. |
 | Meter | The bars of the AMS-81 (micro POD-22), or one vertical VU in the Ward-Beck.ca and McCurdy.ca themes |
-| ROUTE · EQ | ROUTE turns this channel to the other page. EQ opens the CONSOLE EQ bucket at the bank of the channel. |
+| ROUTE · EQ | ROUTE turns this channel to the other page (M470R). EQ turns it to its equalizer. Only this channel turns. |
+| GCA · GCAS | GCA puts the channel on GCA 1, then 2 … 8, then none. GCAS opens the GCA bucket. |
 | Name tape | Click it to type a name. A new source puts a new tape on top. Click the strip of an old tape to go back to its source. |
 
 M470R (ROUTE page):
@@ -58,17 +70,27 @@ M470R (ROUTE page):
 M473 and M479 (SUMMING): INSERT, ON, the input selector, M1 · M2, AUX 1 … 4, the fader, the meter and the name tape;
 the M479 has ON and LEVEL for each AUX master. CHANNELS (M470B, from Channels.WBSps.ca) banks the console.
 
+M470G (GCA):
+
+| Control | What it does |
+|---|---|
+| ON | Off mutes each channel on this GCA. |
+| Numbers | The channels on this GCA. Push a number to take that channel off. NO CHANNELS: none yet. |
+| Fader | A gain on the fader of each channel on it, with the same scale as the M470F. The sends after the fader follow. The sends before the fader do not. |
+| Name tape | Click it to type a name. |
+
 Without the Tap, the buckets are dim and the controls do nothing.
 
 ## API
 
 ```
-GET  /api/faders   {channels: [...] ×48, groups: [...] ×8, aux_masters: [...] ×4, buses: {master, sub, aux}, outs: [...], error}
-POST /api/faders   {"ch": 1…48, "flow"?, "sens_db"?, "filt"?, "comp"?, "ins"?, "level_db"?, "pan"?, "push"?, "pull"?, "on"?, "solo"?, "m1"?, "m2"?, "subs"?}
-POST /api/faders   {"ch": 1…48, "aux": 1…4, "level_db"?, "pre"?, "on"?}
+GET  /api/faders   {channels: [...] ×128, groups: [...] ×8, aux_masters: [...] ×4, gcas: [...] ×8, buses: {master, sub, aux}, outs: [...], error}
+POST /api/faders   {"ch": 1…128, "flow"?, "sens_db"?, "filt"?, "comp"?, "ins"?, "level_db"?, "pan"?, "push"?, "pull"?, "on"?, "solo"?, "m1"?, "m2"?, "subs"?, "gca"?: 0…8}
+POST /api/faders   {"ch": 1…128, "aux": 1…4, "level_db"?, "pre"?, "on"?}
 POST /api/faders   {"group": 1…8, "flow"?, "filt"?, "comp"?, "ins"?, "level_db"?, "on"?, "m1"?, "m2"?}
 POST /api/faders   {"group": 1…8, "aux": 1…4, "level_db"?, "pre"?, "on"?}
 POST /api/faders   {"aux_master": 1…4, "level_db"?, "on"?}
+POST /api/faders   {"gca": 1…8, "level_db"?, "on"?}
 ```
 
 | Field | Values |
@@ -90,6 +112,13 @@ The Tap keeps the settings in `faders.json` beside its log. Each setting is also
 `faders/group/1/level`, `faders/aux/4/on` and others. Each is an NMOS IS-07 tally and an IS-12 object with the same
 path, and the API card of the XTM names it.
 
+## Reuse it
+
+The laws of the mix are plain functions with no audio card and no network: the fader, SENS, PAN, the AUX level, the fold
+of any width to stereo, and the sum onto the buses (`rust/src/mix.rs`). `Strip`, `Group`, `AuxMaster` and `Gca` hold the
+settings of one module each. `Strip::coefs` gives the gain of a channel onto each bus. Use these for your own mixer.
+`plug()` is for the Audio Tap: it adds the whole console with its API.
+
 ## Files
 
 | File | Job |
@@ -110,6 +139,9 @@ path, and the API card of the XTM names it.
 | `web/lost-source.ts` | What a selector shows when its flow is gone: the last name and GONE, the id in the tooltip |
 | `web/tape-stack.ts` | The name tapes and their stack |
 | `web/summing.ts` | The SUMMING rack: the M473 sub-groups and the M479 |
+| `web/gca.ts` | The GCA bucket: the eight M470G |
+| `module.json` | The cards of the modules: their names, their guides and where their code is |
+| `rust/examples/use_it.rs` | The shortest use of the crate |
 | `web/console-inserts.ts` | The CONSOLE EQ and SUMMING FX racks |
 | `web/strip-meter.ts` | The meter of a strip, by theme |
 | `web/mic-panel.ts` | The microphone of the M470R: the catalogue, the mic of each channel, the MIC and SET boards |
