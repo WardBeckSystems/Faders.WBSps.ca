@@ -83,8 +83,8 @@
       "archive": null,
       "from": "M470",
       "core": { "repo": "WardBeckSystems/Faders.WBSps.ca", "path": "rust/src", "crate": "wbs-faders" },
-      "engine": null,
-      "io": { "in": "data", "out": "data" },
+      "engine": { "plugin": "faders", "device": "gca*" },
+      "io": { "in": "audio", "out": "audio" },
       "guide": [
         "PUSH GCA on a channel. Its key lights.",
         "WATCH its number light on this module.",
