@@ -12,7 +12,7 @@
       "io": { "in": "audio", "out": "audio" },
       "guide": [
         "PICK the source at the top screen.",
-        "PUSH CH ON. The key lights.",
+        "PUSH CH ON until the key lights.",
         "PUSH the fader twice, fast, for unity.",
         "TURN PAN to place it left or right.",
         "PUSH ROUTE to pick its buses.",
@@ -31,10 +31,10 @@
       "io": { "in": "audio", "out": "audio" },
       "guide": [
         "PICK the source at the screen.",
-        "PUSH M1 and M2 for the masters.",
+        "PUSH M1 and M2 until both keys light.",
         "PUSH 1 to 8 for the sub groups.",
         "TURN SENS to trim the input.",
-        "PUSH ON beside AUX 1.",
+        "PUSH ON beside AUX 1 until it lights.",
         "TURN the AUX 1 knob for its level.",
         "WATCH the meter move with the sound."
       ]
@@ -51,8 +51,8 @@
       "io": { "in": "audio", "out": "audio" },
       "guide": [
         "PICK a source, or leave the SUB alone.",
-        "PUSH ON. The key lights.",
-        "PUSH M1 and M2 for the masters.",
+        "PUSH ON until the key lights.",
+        "PUSH M1 and M2 until both keys light.",
         "PUSH the fader twice, fast, for unity.",
         "TURN an AUX knob for its send.",
         "WATCH the meter move with the sound."
@@ -69,7 +69,7 @@
       "engine": { "plugin": "faders", "device": "aux*" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
-        "PUSH ON at AUX 1.",
+        "PUSH ON at AUX 1 until it lights.",
         "TURN the AUX 1 knob for the level.",
         "PUSH the tape to write a name.",
         "WATCH the VU above the knob move."
@@ -88,7 +88,7 @@
       "guide": [
         "PUSH GCA on a channel. Its key lights.",
         "WATCH its number light on this module.",
-        "PUSH ON. The key lights.",
+        "PUSH ON until the key lights.",
         "PUSH the fader twice, fast, for unity.",
         "PUSH a lit number to take it off.",
         "LISTEN. The fader turns all its channels."
