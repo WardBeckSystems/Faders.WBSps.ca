@@ -164,7 +164,7 @@ Without the Tap, the buckets are dim and the controls do nothing.
 | M479 | in | `wbs-coms-aux1`, `wbs-coms-aux2`, `wbs-coms-aux3`, `wbs-coms-aux4` | – | – |
 | M479 | out | `wbs-faders-aux` | – | – |
 
-Control by a protocol: each line of [Parameters](#parameters) has the same path in NMOS IS-12, NMOS IS-07 (a tally), Ember+ and SMPTE ST 2138. By RPC, `faders/1/level` is `GetFaders1Level` and `SetFaders1Level`.
+Control by a protocol: each line of [Parameters](#parameters) has the same path in NMOS IS-12, NMOS IS-07 (a tally), Ember+ and SMPTE ST 2138. By RPC, `faders/1/level` is `GetFaders1Level` and `SetFaders1Level`; by OSC, the address `/faders/1/level`.
 <!-- /made:io -->
 
 ## API
