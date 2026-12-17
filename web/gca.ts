@@ -37,7 +37,7 @@ export function m470gHtml(n: number): string {
     <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>M470G</span></div>
     <div class="mf-page gca-page">
       <div class="mf-foot-keys sg-top">
-        <button type="button" class="wr-chon${g.on ? ' lit' : ''}" data-gca-key="on" aria-pressed="${g.on}" title="ON: off mutes every strip on this GCA"${faders.online ? '' : ' disabled'}><span>ON</span></button>
+        <button type="button" class="wr-chon mf-on${g.on ? ' lit' : ''}" data-gca-key="on" aria-pressed="${g.on}" title="ON: off mutes every strip on this GCA"${faders.online ? '' : ' disabled'}><span>ON</span></button>
       </div>
       <div class="gca-chs" title="The strips on this GCA (the GCA key of each M470F / M470R)">${chs}</div>
       <div class="mf-fm gca-fm">

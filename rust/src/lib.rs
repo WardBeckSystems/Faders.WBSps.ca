@@ -580,7 +580,7 @@ fn reply(r: &Rack) -> types::Faders {
 }
 
 /// Gives the devices of the rack (GET /api/plugins): the 128 M470F channels, the eight M473 sub-groups, then the
-/// buses MASTER, SUB 1 … 8, AUX 1 … 4 (with its M479).
+/// buses MASTER, SUB 1 … 8, AUX 1 … 4 (with its M479), then the eight M470G GCAs.
 ///
 /// Why: the host lists each device of each plugin. It is fast: it only reads the rack under its lock.
 pub fn devices() -> Vec<wbs_plugin::Device> {
@@ -662,6 +662,36 @@ fn devices_of(r: &Rack) -> Vec<wbs_plugin::Device> {
             d.endpoints.push(format!("/api/faders#aux_master{n}"));
         }
         v.push(d);
+    }
+    // A GCA carries no audio. Its device names what its strips hear and the buses that they feed, so that its board has
+    // meters. No strip on it: no flow.
+    for (j, g) in r.gcas.iter().enumerate() {
+        let on: Vec<usize> = (0..STRIPS).filter(|k| r.strips[*k].gca == j + 1).collect();
+        let mut reads: Vec<String> = Vec::new();
+        for s in on.iter().map(|k| &r.strips[*k]).filter(|s| !s.flow.is_empty()) {
+            if !reads.contains(&s.flow) {
+                reads.push(s.flow.clone());
+            }
+        }
+        let feeds = |bus: fn(&Strip) -> bool| on.iter().any(|k| bus(&r.strips[*k]));
+        let mut writes: Vec<String> = Vec::new();
+        if feeds(|s| s.m1 || s.m2) {
+            writes.push(OUTS[0].0.into());
+        }
+        if feeds(|s| s.subs.contains(&true)) {
+            writes.push(OUTS[1].0.into());
+        }
+        let id = format!("gca{}", j + 1);
+        v.push(Device {
+            label: format!("M470G GCA {}", j + 1),
+            kind: "gca".into(),
+            on: g.on && !on.is_empty(),
+            writes,
+            reads,
+            endpoints: ep(&id),
+            extra: json!({"level_db": g.level_db, "strips": on.len()}),
+            id,
+        });
     }
     v
 }
@@ -874,7 +904,7 @@ mod tests {
     use super::*;
     use crate::store::{load_groups, load_into};
 
-    /// Checks that the devices list has the 128 channels, the 8 sub-groups, then MASTER, SUB 1 … 8 and AUX 1 … 4.
+    /// Checks that the devices list has the 128 channels, the 8 sub-groups, then MASTER, SUB 1 … 8, AUX 1 … 4 and the 8 GCAs.
     #[test]
     fn devices_channels_groups_buses() {
         let d = devices();
@@ -884,10 +914,32 @@ mod tests {
         want.push("master".into());
         want.extend((1..=SUBS).map(|n| format!("sub{n}")));
         want.extend((1..=4).map(|n| format!("aux{n}")));
+        want.extend((1..=GCAS).map(|n| format!("gca{n}")));
         assert_eq!(ids, want);
         assert!(d[..STRIPS].iter().all(|x| x.kind == "channel"));
-        assert!(d[STRIPS..].iter().all(|x| x.kind == "bus"));
+        let buses = d.len() - GCAS;
+        assert!(d[STRIPS..buses].iter().all(|x| x.kind == "bus"));
+        assert!(d[buses..].iter().all(|x| x.kind == "gca"));
         assert_eq!(d.iter().find(|x| x.id == "aux2").unwrap().writes[0], "wbs-faders-aux");
+    }
+
+    /// Checks that a GCA names the flows of its strips once and the buses that they feed, and nothing without a strip.
+    #[test]
+    fn a_gca_names_the_flows_of_its_strips() {
+        let mut r = Rack::new();
+        let gca = |r: &Rack, n: usize| devices_of(r).into_iter().find(|d| d.id == format!("gca{n}")).unwrap();
+        assert!(!gca(&r, 2).on && gca(&r, 2).reads.is_empty() && gca(&r, 2).writes.is_empty());
+        for k in [0, 4] {
+            r.strips[k].gca = 2;
+            r.strips[k].flow = "src-1".into();
+        }
+        let d = gca(&r, 2);
+        assert_eq!((d.on, d.reads, d.writes), (true, vec!["src-1".to_string()], vec![OUTS[0].0.to_string()]));
+        r.strips[4].subs[0] = true;
+        assert_eq!(gca(&r, 2).writes, [OUTS[0].0, OUTS[1].0]);
+        r.gcas[1].on = false;
+        assert!(!gca(&r, 2).on);
+        assert!(gca(&r, 1).reads.is_empty(), "the other GCAs stay empty");
     }
 
     /// Mixes one sample of strip `s` onto new buses. Why: most tests need one sample only.

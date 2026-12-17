@@ -17,6 +17,9 @@
 .mf-bar { --lvl: 0; position: relative; display: block; width: 7px; background: #08090b; border-radius: 2px; overflow: hidden; box-shadow: inset 0 0 0 1px #000; }
 .mf-bar > i { position: absolute; left: 1px; right: 1px; bottom: 1px; height: calc((100% - 2px) * var(--lvl)); background: linear-gradient(0deg, #12a84e 0%, #12a84e 70%, #d99b00 85%, #d41e08 100%); background-size: 100% calc(100% / max(var(--lvl), 0.001)); background-position: bottom; border-radius: 1px; }
 .mf-mod .wr-chon { flex: none; }
+/* ON of a bus or a GCA (M473, M470G): the lamp of CH ON, its legend ON. :where(): a look's own art wins */
+:where(.mf-mod) .wr-chon.mf-on { background-image: url("./on-dark.svg"); }
+:where(.mf-mod) .wr-chon.mf-on.lit { background-image: url("./on-lit.svg"); }
 .mf-foot-keys { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 6px; padding: 0 2px; }
 .mf-turn { flex: none; padding: 3px 10px; border: 1px solid #000; border-radius: 3px; background: linear-gradient(180deg, #3a3f44, #24282c); color: #e6eaee; font: 800 0.55rem/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing: 0.08em; cursor: pointer; box-shadow: 0 2px 0 #0c0e10; }
 .mf-turn:active { transform: translateY(1px); box-shadow: 0 1px 0 #0c0e10; }
@@ -208,7 +211,11 @@ html.xtm-console-stacked #fadersStage .mf-fm > .mf-pg { right: 0; }
    "move the M12 to the left and the aux knobs upward") */
 .sg-mod .sg-page { --sg-col: 58px; --sg-winks-h: 30px; }
 .sg-mod .sg-page > .mf-winks { align-self: stretch; justify-content: start; margin-right: var(--sg-col); min-height: var(--sg-winks-h); }
-.sg-fm > .mf-pg { right: max(var(--strip-vu-room, 0px), var(--sg-col)); }
+.sg-fm > .mf-pg { right: max(var(--strip-vu-room, 0px), var(--sg-col)); --slot-x: calc(50% - 4px); }
+/* the M473's fader is shorter and stands close to the left edge: 4 px more to the right, its numbers a little smaller, and 60 and 70 left out, so
+   that 50 and off do not run into each other */
+.sg-fm .pgf-scale > b { font-size: 12.5px; }
+.sg-fm .pgf-scale > b:is(:nth-child(9), :nth-child(10)) { display: none; }
 .sg-fm > .sg-auxes { position: absolute; top: calc(-1 * (var(--sg-winks-h, 30px) + 6px)); right: 0; z-index: 2; width: max(var(--sg-col), min(var(--strip-vu-w, 61px), 100%));
   display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .sg-aux-hd { font: 800 0.5rem/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing: 0.08em; color: var(--wbs-ink, #e6eaee); }
