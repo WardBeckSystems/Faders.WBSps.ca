@@ -298,6 +298,9 @@ pub fn params() -> Vec<wbs_plugin::params::Param> {
         v.push(Param::boolean(M, format!("{p}/on"), format!("{l} · CH ON")).read(A, format!("/channels/{i}/on")).write(A, ch("on")).on_air());
         v.push(Param::boolean(M, format!("{p}/solo"), format!("{l} · SOLO")).read(A, format!("/channels/{i}/solo")).write(A, ch("solo")).on_air());
         v.push(Param::number(M, format!("{p}/pan"), format!("{l} · PAN"), -1.0, 1.0, "", 0.01).read(A, format!("/channels/{i}/pan")).write(A, ch("pan")));
+        // (PICK is the height of the sound: its key is still "pull", its name from before the user changed it)
+        v.push(Param::number(M, format!("{p}/push"), format!("{l} · PUSH"), -1.0, 1.0, "", 0.01).read(A, format!("/channels/{i}/push")).write(A, ch("push")));
+        v.push(Param::number(M, format!("{p}/pick"), format!("{l} · PICK"), -1.0, 1.0, "", 0.01).read(A, format!("/channels/{i}/pull")).write(A, ch("pull")));
         v.push(Param::number(M, format!("{p}/sens"), format!("{l} · SENSITIVITY"), s[0], s[1], "dB", 0.1).read(A, format!("/channels/{i}/sens_db")).write(A, ch("sens_db")));
         v.push(Param::boolean(M, format!("{p}/filt"), format!("{l} · EQ INSERT")).read(A, format!("/channels/{i}/filt")).write(A, ch("filt")));
         v.push(Param::boolean(M, format!("{p}/comp"), format!("{l} · COMPRESSOR INSERT")).read(A, format!("/channels/{i}/comp")).write(A, ch("comp")));
@@ -343,7 +346,9 @@ mod tests {
     fn every_parameter_reads_a_value_and_its_body_parses() {
         let st = crate::status();
         let ps = super::params();
-        assert!(ps.iter().any(|p| p.path == "faders/3/level"));
+        for k in ["level", "push", "pick"] {
+            assert!(ps.iter().any(|p| p.path == format!("faders/3/{k}")), "no parameter {k}");
+        }
         for p in &ps {
             let (_, ptr) = p.get.as_ref().unwrap();
             assert!(st.pointer(ptr).is_some(), "{} reads nothing at {ptr}", p.path);
