@@ -18,6 +18,80 @@
         "PUSH ROUTE to pick its buses.",
         "WATCH the meter move with the sound."
       ]
+    },
+    {
+      "model": "M470R",
+      "name": "Assignment Module",
+      "does": "THE BUSES AND AUX SENDS OF ONE CHANNEL",
+      "view": "fadersroute",
+      "archive": null,
+      "from": "M470",
+      "core": { "repo": "WardBeckSystems/Faders.WBSps.ca", "path": "rust/src", "crate": "wbs-faders" },
+      "engine": { "plugin": "faders", "device": "ch*" },
+      "io": { "in": "audio", "out": "audio" },
+      "guide": [
+        "PICK the source at the screen.",
+        "PUSH M1 and M2 for the masters.",
+        "PUSH 1 to 8 for the SUB buses.",
+        "TURN SENS to trim the input.",
+        "PUSH ON beside AUX 1.",
+        "TURN the AUX 1 knob for its level.",
+        "WATCH the meter move with the sound."
+      ]
+    },
+    {
+      "model": "M473",
+      "name": "Submaster Module",
+      "does": "ONE SUB GROUP TO THE MASTERS AND AUXES",
+      "view": "summing",
+      "archive": "M473",
+      "from": null,
+      "core": { "repo": "WardBeckSystems/Faders.WBSps.ca", "path": "rust/src", "crate": "wbs-faders" },
+      "engine": { "plugin": "faders", "device": "sg*" },
+      "io": { "in": "audio", "out": "audio" },
+      "guide": [
+        "PICK a source, or leave the SUB alone.",
+        "PUSH ON. The key lights.",
+        "PUSH M1 and M2 for the masters.",
+        "SET the fader to 15 for unity.",
+        "TURN an AUX knob for its send.",
+        "WATCH the meter move with the sound."
+      ]
+    },
+    {
+      "model": "M479",
+      "name": "AUX Summing Module",
+      "does": "THE FOUR AUX MASTERS, EACH WITH A VU",
+      "view": "summing",
+      "archive": "M479",
+      "from": null,
+      "core": { "repo": "WardBeckSystems/Faders.WBSps.ca", "path": "rust/src", "crate": "wbs-faders" },
+      "engine": { "plugin": "faders", "device": "aux*" },
+      "io": { "in": "audio", "out": "audio" },
+      "guide": [
+        "PUSH ON at AUX 1.",
+        "TURN the AUX 1 knob for the level.",
+        "PUSH the tape to write a name.",
+        "WATCH the VU above the knob move."
+      ]
+    },
+    {
+      "model": "M470G",
+      "name": "GCA Master Module",
+      "does": "ONE FADER FOR A GROUP OF CHANNELS",
+      "view": "gca",
+      "archive": null,
+      "from": "M470",
+      "core": { "repo": "WardBeckSystems/Faders.WBSps.ca", "path": "rust/src", "crate": "wbs-faders" },
+      "engine": null,
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "PUSH GCA on the M470F of a channel.",
+        "WATCH its number light on this module.",
+        "PUSH ON. The key lights.",
+        "MOVE the fader. Its channels get louder.",
+        "PUSH a lit number to take it off."
+      ]
     }
   ]
 }

@@ -227,8 +227,11 @@ const AUX0: usize = 2 + SUBS;
 /// One AUX send of a strip or a sub-group: its level, PRE (before the fader) and ON.
 #[derive(Clone, Copy)]
 pub struct Aux {
+    /// The send level, dB (`AUX_RANGE`; the bottom is off).
     pub level_db: f64,
+    /// PRE: the send is before the fader.
     pub pre: bool,
+    /// The ON key of the send.
     pub on: bool,
 }
 
@@ -244,8 +247,11 @@ impl Aux {
 /// Why: POST changes it, the save keeps it, and the worker mixes it in each block.
 #[derive(Clone)]
 pub struct Strip {
+    /// The id of the input flow ("": none).
     pub flow: String,
+    /// The last known name of the input flow.
     pub label: String,
+    /// SENS, the input trim, dB (`SENS_RANGE`).
     pub sens_db: f64,
     /// EQ, COMPRESSOR switched in.
     pub ins: [bool; 2],
@@ -253,20 +259,29 @@ pub struct Strip {
     pub point: bool,
     /// The label of the return while a signal comes back ("" if not).
     pub ins_label: String,
+    /// The fader, dB (`FADER_RANGE`; 0 is unity, the bottom is off).
     pub level_db: f64,
+    /// PAN: −1 left … +1 right.
     pub pan: f64,
     /// PUSH, the depth: −1 closer … +1 away. PULL, the height: −1 pull down … +1 pull up (user, 2026-12-09: "we need push
     /// that is depth far and near", "PAN PUSH and not lift PULL", "pull up and pull down", "closer and away"). The rack
     /// keeps them for the placement and an immersive mix. They do not change a gain here.
     pub push: f64,
+    /// PICK on the face: the height (see `push`).
     pub pull: f64,
+    /// CH ON.
     pub on: bool,
+    /// SOLO (solo in place).
     pub solo: bool,
+    /// Assigned to MASTER 1 (left).
     pub m1: bool,
+    /// Assigned to MASTER 2 (right).
     pub m2: bool,
+    /// Assigned to SUB 1 … 8 (odd: the left share, even: the right share).
     pub subs: [bool; SUBS],
     /// The GCA the strip is on: 1 … 8, 0 for none (user, 2026-12-13: "this is assigning it to a GCA").
     pub gca: usize,
+    /// The sends to AUX 1 … 4.
     pub aux: [Aux; 4],
     /// The peak of each channel after the fader, for the meter.
     peak: Vec<f32>,
@@ -353,7 +368,9 @@ pub const GROUPS: usize = 8;
 /// Why: POST changes it, the save keeps it, and the worker mixes it in each block.
 #[derive(Clone)]
 pub struct Group {
+    /// The id of the flow added beside SUB n ("": SUB n only).
     pub flow: String,
+    /// The last known name of that flow.
     pub label: String,
     /// The number of channels of the flow when it opened (0: not open).
     pub channels: usize,
@@ -363,10 +380,15 @@ pub struct Group {
     pub point: bool,
     /// The label of the return while a signal comes back ("" if not).
     pub ins_label: String,
+    /// The fader, dB (`FADER_RANGE`; 0 is unity, the bottom is off).
     pub level_db: f64,
+    /// The ON key.
     pub on: bool,
+    /// Assigned to MASTER 1 (left).
     pub m1: bool,
+    /// Assigned to MASTER 2 (right).
     pub m2: bool,
+    /// The sends to AUX 1 … 4.
     pub aux: [Aux; 4],
     /// The peak of each channel after the level, for the meter.
     peak: Vec<f32>,
@@ -418,7 +440,9 @@ impl Default for Strip {
 /// Why: the user asked for it (user, 2026-12-09: "aux 1234 need an M479 aux summing module").
 #[derive(Clone, Copy)]
 pub struct AuxMaster {
+    /// The level, dB (`AUX_RANGE`; the bottom is off).
     pub level_db: f64,
+    /// The ON key.
     pub on: bool,
 }
 impl AuxMaster {
@@ -435,7 +459,9 @@ pub(crate) const AUX_MASTER0: AuxMaster = AuxMaster { level_db: 0.0, on: true };
 /// Why: the user asked for it (user, 2026-12-13: "this is assigning it to a GCA.... there should be 8 GCA to start").
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Gca {
+    /// The fader, dB (`FADER_RANGE`; 0 is unity, the bottom is off).
     pub level_db: f64,
+    /// The ON key. Off mutes each strip on the GCA.
     pub on: bool,
 }
 impl Gca {
