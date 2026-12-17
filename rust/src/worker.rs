@@ -13,6 +13,18 @@ use std::time::{Duration, Instant};
 use wbs_mxl::{engine, MxlFlow};
 use wbs_rackio::{lock, peaks, Reader, MAX_BLOCK, MAX_CHANNELS, RING_S};
 
+/// Puts the name `now` of the flow `src` in `label`, when the strip or sub-group still has that flow. A flow with no name
+/// of its own gives its id, and that is no name. Gives true when the name changed.
+///
+/// Why: the last known name is saved, and the face shows it when the source is gone (XTM#161).
+fn keep_name(flow: &str, label: &mut String, src: &str, now: String) -> bool {
+    if flow != src || now.is_empty() || now == src || now == *label {
+        return false;
+    }
+    *label = now;
+    true
+}
+
 /// One input of the worker: its flow and the read position.
 struct In {
     src: String,
@@ -243,6 +255,7 @@ pub(crate) fn worker() {
                     None => why.push(format!("{} {}: {} not running (dry)", at.name(), INSERT_NAME[w], at.module(w))),
                 }
             }
+            let mut named = false;
             for (k, i) in ins.iter_mut().enumerate() {
                 if i.src.is_empty() || i.r.is_some() {
                     continue;
@@ -255,13 +268,17 @@ pub(crate) fn worker() {
                         }
                         i.cursor = rd.head().unwrap_or(0);
                         {
-                            let mut r = lock(rack());
-                            if k < STRIPS {
-                                r.strips[k].label = rd.label();
+                            let mut guard = lock(rack());
+                            let r = &mut *guard;
+                            let (flow, label) = if k < STRIPS {
+                                let s = &mut r.strips[k];
+                                (&s.flow, &mut s.label)
                             } else {
-                                r.groups[k - STRIPS].label = rd.label();
-                                r.groups[k - STRIPS].channels = rd.channels();
-                            }
+                                let g = &mut r.groups[k - STRIPS];
+                                g.channels = rd.channels();
+                                (&g.flow, &mut g.label)
+                            };
+                            named |= keep_name(flow, label, &i.src, rd.label());
                         }
                         i.r = Some(rd);
                     }
@@ -270,6 +287,9 @@ pub(crate) fn worker() {
                 }
             }
             lock(rack()).error = why.join("; ");
+            if named {
+                crate::store::save(); // the name stays beside its flow for the day that the source is gone
+            }
         } else if ins.iter().chain(rets.iter()).all(|i| i.src.is_empty() || i.r.is_some()) {
             let mut r = lock(rack());
             if !r.error.is_empty() && !r.error.contains("Hz") {
@@ -463,5 +483,24 @@ pub(crate) fn worker() {
             }
         }
         std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+/// The unit tests of the worker: the last known name of a flow.
+#[cfg(test)]
+mod tests {
+    use super::keep_name;
+
+    /// Checks that a flow gives its name, and that an id, no name and the flow of an older pick leave the last one.
+    #[test]
+    fn keep_name_never_takes_an_id() {
+        let mut l = String::from("OLD");
+        assert!(!keep_name("a", &mut l, "a", "a".into()));
+        assert!(!keep_name("a", &mut l, "a", String::new()));
+        assert!(!keep_name("b", &mut l, "a", "REAPER".into()));
+        assert_eq!(l, "OLD");
+        assert!(keep_name("a", &mut l, "a", "REAPER".into()));
+        assert!(!keep_name("a", &mut l, "a", "REAPER".into()));
+        assert_eq!(l, "REAPER");
     }
 }

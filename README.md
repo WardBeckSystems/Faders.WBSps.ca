@@ -35,7 +35,7 @@ M470F (FADER page):
 
 | Control | What it does |
 |---|---|
-| Input selector | The MXL flow of the channel. The outputs of the bucket are not in the list. |
+| Input selector | The MXL flow of the channel. The outputs of the bucket are not in the list. A source that is gone shows its last name and GONE; its id is in the tooltip. |
 | CH ON | Turns the channel on and off (also the PRE sends). |
 | SOLO | Solo in place. |
 | PAN · PUSH · PICK | Left … right, closer … away, and the height. On a placed channel they move its position on the map. Double-click: centre. |
@@ -107,6 +107,7 @@ path, and the API card of the XTM names it.
 | `web/strip-keys.ts` | The keys (lamp and wink) and the text helpers of the modules |
 | `web/placed.ts` | The values that a placed channel takes from the placement |
 | `web/insert-return.ts` | The INSERT key and the INSERT RETURN screw |
+| `web/lost-source.ts` | What a selector shows when its flow is gone: the last name and GONE, the id in the tooltip |
 | `web/tape-stack.ts` | The name tapes and their stack |
 | `web/summing.ts` | The SUMMING rack: the M473 sub-groups and the M479 |
 | `web/console-inserts.ts` | The CONSOLE EQ and SUMMING FX racks |

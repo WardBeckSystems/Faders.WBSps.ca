@@ -32,6 +32,7 @@ import { maskingTape, tapeStore, editTape, tapeBusy } from '../../src/modules/ma
 import { placement } from '../../src/modules/venue/current';
 import { onState } from '../../src/state/statebase';
 import { faders, GROUPS, FADER_OFF, AUX_OFF, AUX_MAX, faderDb, faderPos, faderMark, type Group } from './faders';
+import { lostSource } from './lost-source';
 import { esc, pgPos, auxRot, MF_SCALE, key, wink, winkKey, winkRow, dB, insKey, insRx } from './M470F';
 
 /** The names of the sub-groups on their tapes, kept in this browser. */
@@ -44,8 +45,8 @@ const auxNames = tapeStore('xtm.summing.aux');
 /** Gives the red input selector of sub-group `g`: SUB n only, or a flow added beside it. */
 function pick(g: Group): string {
   const { attr, opts } = flowOptions('summing', () => false, g.flow); // every flow: the POOL MANAGER bars feedback
-  const lost = g.flow && !racks.flows.some((f) => f.id === g.flow) ? `<option value="${esc(g.flow)}" selected>${esc(g.label || g.flow)}</option>` : '';
-  return `<select class="ir-rx-pick mf-pick"${attr} data-sg-group="${g.group}" data-dm-cols="4" data-dm-rows="2" aria-label="${esc(`SUB GROUP ${g.group}: SUB ${g.group} direct, plus a flow`)}" title="${esc(`SUB ${g.group} comes in directly; pick a flow to sum in beside it`)}"${faders.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it does the summing"'}><option value="">${faders.online ? `SUB ${g.group}` : 'no TAP'}</option>${lost}${opts}</select>`;
+  const lost = lostSource(g.flow, g.label, 4);
+  return `<select class="ir-rx-pick mf-pick"${attr} data-sg-group="${g.group}" data-dm-cols="4" data-dm-rows="2" aria-label="${esc(`SUB GROUP ${g.group}: SUB ${g.group} direct, plus a flow`)}" title="${esc(!faders.online ? 'Start the Ward-Beck Audio Tap: it does the summing' : lost.title || `SUB ${g.group} comes in directly; pick a flow to sum in beside it`)}"${faders.online ? '' : ' disabled'}><option value="">${faders.online ? `SUB ${g.group}` : 'no TAP'}</option>${lost.option}${opts}</select>`;
 }
 
 /** Gives the meter of the bus beside the fader (user, 2026-12-09: "these meter should be the ams81 ones"): one micro

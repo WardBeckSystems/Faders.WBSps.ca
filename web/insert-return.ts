@@ -6,6 +6,7 @@
  * its own listener for the page. M470F.ts re-exports `insKey` and `insRx`. Used by: M470F.ts, summing.ts.
  */
 
+import { lostSource } from './lost-source';
 import { racks } from '../../src/audio/engine/racks';
 import { flowOptions } from '../../src/modules/flow-options';
 import { rxScrew, rxSlotOpen, rxScrewClick } from '../../src/modules/insert-rack';
@@ -46,7 +47,7 @@ export function insRx(kind: InsKind, n: number, c: { ins?: boolean; ins_send?: s
   const err = !!c.ins && !live;
   // Each flow that the router can take (never its own outputs, wbs-router-*).
   const { attr, opts } = flowOptions('faders-insret', (f) => f.id.startsWith('wbs-router-'), cur);
-  const lost = cur && !racks.flows.some((f) => f.id === cur) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : '';
+  const lost = lostSource(cur, '', 8);
   const ok = faders.online && !!r;
   const back = !c.ins ? 'INS out' : c.ins_label && live ? `◀ ${c.ins_label}` : 'dry: nothing comes back';
   const said = !faders.online ? 'needs the Ward-Beck Audio Tap' : !r ? 'this TAP\'s router has no insert returns' : cur ? `${dest} ◀ ${cur}` : `${dest}: nothing routed`;
@@ -54,7 +55,7 @@ export function insRx(kind: InsKind, n: number, c: { ins?: boolean; ins_send?: s
   return {
     cls: ` ir-slot${rxSlotOpen(id)}`,
     html: `<div class="wbs-mod-grp ir-rx mf-ins-rx" data-title="INSERT RETURN">
-      <select class="ir-rx-pick mf-pick"${ok ? attr : ''} data-mf-insret="${kind}:${n}" data-dm-cols="8" data-dm-rows="2" aria-label="${esc(`${dest}: the INSERT return`)}" title="${esc(`${dest}: routed here, it comes back into the INSERT`)}"${ok ? '' : ' disabled'}><option value="">${ok ? `${dest} —` : faders.online ? 'no RETURNS' : 'no TAP'}</option>${lost}${ok ? opts : ''}</select>
+      <select class="ir-rx-pick mf-pick"${ok ? attr : ''} data-mf-insret="${kind}:${n}" data-dm-cols="8" data-dm-rows="2" aria-label="${esc(`${dest}: the INSERT return`)}" title="${esc(lost.title || `${dest}: routed here, it comes back into the INSERT`)}"${ok ? '' : ' disabled'}><option value="">${ok ? `${dest} —` : faders.online ? 'no RETURNS' : 'no TAP'}</option>${lost.option}${ok ? opts : ''}</select>
       <div class="ir-tx" title="${esc(`sends ${send}`)}">▶ ${esc(send)}</div>
       <div class="ir-tx${err ? ' ir-tx-err' : ''}">${esc(back)}</div>
     </div>${screw}`,

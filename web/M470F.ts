@@ -17,6 +17,7 @@
  * - placed.ts: the values that a placed channel takes from the placement.
  * - insert-return.ts: the INSERT key and the INSERT RETURN screw.
  * - tape-stack.ts: the name tapes and their stack.
+ * - lost-source.ts: the name of a source that is gone.
  *
  * This file re-exports their public items, so that the callers (index.ts, summing.ts, console-inserts.ts, the XTM)
  * import from one place. Used by: index.ts, summing.ts, console-inserts.ts, src/modules/venue/set.ts,
@@ -26,12 +27,12 @@
 import { stripBars, stripVu } from './strip-meter';
 import { ELMA_GAIN, PAN_LAW, PUSH_LAW, PICK_LAW, pushRot } from '../../src/modules/elma-knob';
 import { PG_CAP, pgCapAttr } from '../../src/modules/pg-fader';
-import { racks } from '../../src/audio/engine/racks';
 import { flowOptions } from '../../src/modules/flow-options';
 import { faders, FADER_OFF, FADER_MAX, faderPos, faderMark, AUX_OFF, AUX_MAX, type FaderCh, SUBS, SENS_MIN, SENS_MAX } from './faders';
 import { esc, dB, key, winkKey, wink, winkRow } from './strip-keys';
 import { levelOf, panOf, pullOf, pushOf, chName } from './placed';
 import { insKey, insRx } from './insert-return';
+import { lostSource } from './lost-source';
 import { names, stackedTapes } from './tape-stack';
 
 export { esc, dB, key, winkKey, wink, winkRow } from './strip-keys';
@@ -62,14 +63,15 @@ export const auxRot = (v: number) => ((Math.max(AUX_OFF, Math.min(AUX_MAX, v)) -
 const MF_MARKS: [number, string][] = [0, -5, -10, -15, -20, -30, -40, -50, -60, -70].map((d) => [d + FADER_MAX, String(-d)] as [number, string]).concat([[FADER_OFF, '∞']]);
 /** Gives the scale of the fader (its marks). Why: the M470F and the M473 show the same scale. */
 export const MF_SCALE = `<span class="pgf-scale" aria-hidden="true">${MF_MARKS.map(([db, t]) => `<b style="--at:${pgPos(db)}"${t === '∞' ? ' class="pgf-inf"' : ''}>${t}</b>`).join('')}</span>`;
-/** Gives the red input selector: any MXL flow, but not the outputs of the rack. */
-function pick(c: FaderCh): string {
+/** Gives the red input selector, two lines of `cols` letters: any MXL flow, but not the outputs of the rack. */
+function pick(c: FaderCh, cols = 8): string {
   // Every flow, the console's own outputs too: the POOL MANAGER bars the ones this channel feeds (user, 2026-12-14:
   // "the console should be able to see any output - only condition no feedback possibilities").
   const { attr, opts } = flowOptions('faders-ch', () => false, c.flow, { title: (f) => `${f.domain} · ${f.channels} ch · ${f.id}` });
-  const lost = c.flow && !racks.flows.some((f) => f.id === c.flow) ? `<option value="${esc(c.flow)}" selected>${esc(c.label || c.flow)}</option>` : '';
+  const lost = lostSource(c.flow, c.label, cols);
   const name = c.stereo ? `ST ${c.ch}` : chName(c.ch);
-  return `<select class="ir-rx-pick mf-pick"${attr} data-mf-ch="${c.ch}" data-dm-cols="8" data-dm-rows="2" aria-label="${esc(`${name} source`)}"${faders.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it does the mixing"'}><option value="">${faders.online ? `${name} —` : 'no TAP'}</option>${lost}${opts}</select>`;
+  const title = faders.online ? lost.title && ` title="${esc(lost.title)}"` : ' disabled title="Start the Ward-Beck Audio Tap: it does the mixing"';
+  return `<select class="ir-rx-pick mf-pick"${attr} data-mf-ch="${c.ch}" data-dm-cols="${cols}" data-dm-rows="2"${cols === 4 ? ' data-dm-split="chars"' : ''} aria-label="${esc(`${name} source`)}"${title}><option value="">${faders.online ? `${name} —` : 'no TAP'}</option>${lost.option}${opts}</select>`;
 }
 
 /** Gives the meter of the channel (strip-meter.ts): the bars of the AMS-81, one bar for each channel (stereo: two), or
@@ -134,7 +136,7 @@ function routePage(c: FaderCh): string {
         <div class="mf-winks mf-subs">${subs}</div>
         <!-- the input selector, the same as the fader's, right below SUB 1-2 (user, 2026-12-12): its first 8 characters on
              two rows of 4 ("first 8 chars across 2 rows of 4") -->
-        <div class="mf-route-pick">${pick(c).replace('data-dm-cols="8"', 'data-dm-cols="4" data-dm-split="chars"')}</div>
+        <div class="mf-route-pick">${pick(c, 4)}</div>
       </div>
       ${meterOf(c, 'mf-bars mf-route-bars')}
     </div>

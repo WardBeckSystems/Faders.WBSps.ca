@@ -19,15 +19,16 @@ fn aux_json(a: &Aux) -> Value {
     json!({"level_db": a.level_db, "pre": a.pre, "on": a.on})
 }
 
-/// Gives a strip as faders.json keeps it, with each value. Why: `save` writes it, less the defaults.
+/// Gives a strip as faders.json keeps it, with each value. Why: `save` writes it, less the defaults. The label is the
+/// last known name of the flow: the face shows it when the flow is gone (XTM#161).
 fn strip_json(s: &Strip) -> Value {
-    json!({"flow": s.flow, "sens_db": s.sens_db, "filt": s.ins[0], "comp": s.ins[1], "ins": s.point, "level_db": s.level_db, "pan": s.pan, "push": s.push, "pull": s.pull, "on": s.on, "solo": s.solo, "m1": s.m1, "m2": s.m2,
+    json!({"flow": s.flow, "label": s.label, "sens_db": s.sens_db, "filt": s.ins[0], "comp": s.ins[1], "ins": s.point, "level_db": s.level_db, "pan": s.pan, "push": s.push, "pull": s.pull, "on": s.on, "solo": s.solo, "m1": s.m1, "m2": s.m2,
         "subs": s.subs, "gca": s.gca, "aux": s.aux.iter().map(aux_json).collect::<Vec<_>>()})
 }
 
 /// Gives a sub-group as faders.json keeps it, with each value. Why: `save` writes it, less the defaults.
 fn group_json(g: &Group) -> Value {
-    json!({"flow": g.flow, "filt": g.ins[0], "comp": g.ins[1], "ins": g.point, "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
+    json!({"flow": g.flow, "label": g.label, "filt": g.ins[0], "comp": g.ins[1], "ins": g.point, "level_db": g.level_db, "on": g.on, "m1": g.m1, "m2": g.m2,
         "aux": g.aux.iter().map(aux_json).collect::<Vec<_>>()})
 }
 
@@ -112,6 +113,12 @@ pub(crate) fn restore() {
     }
 }
 
+/// Gives the saved name of the flow of a strip or a sub-group ("" without a flow, and for a file from before XTM#161).
+/// Why: a name without its flow means nothing.
+fn label_of(x: &Value, flow: &str) -> String {
+    x.get("label").and_then(Value::as_str).filter(|_| !flow.is_empty()).unwrap_or_default().to_string()
+}
+
 /// Reads the saved sub-groups into `groups`. An older file has none. A file from before the inserts gives both
 /// inserts in, as for a new group.
 ///
@@ -123,6 +130,7 @@ pub(crate) fn load_groups(v: &Value, groups: &mut [Group]) {
     for (k, x) in gs.iter().take(groups.len()).enumerate() {
         let g = &mut groups[k];
         g.flow = x.get("flow").and_then(Value::as_str).filter(|v| !own_out(v)).unwrap_or_default().to_string();
+        g.label = label_of(x, &g.flow);
         g.ins = [b(x, "filt", true), b(x, "comp", true)];
         g.point = b(x, "ins", false);
         g.level_db = f(x, "level_db", 0.0).clamp(FADER_RANGE[0], FADER_RANGE[1]);
@@ -148,6 +156,7 @@ pub(crate) fn load_into(v: &Value, strips: &mut [Strip]) {
     for (k, x) in chs.iter().take(strips.len()).enumerate() {
         let s = &mut strips[k];
         s.flow = x.get("flow").and_then(Value::as_str).unwrap_or_default().to_string();
+        s.label = label_of(x, &s.flow);
         s.sens_db = f(x, "sens_db", 0.0).clamp(SENS_RANGE[0], SENS_RANGE[1]);
         s.ins = [b(x, "filt", true), b(x, "comp", false)];
         s.point = b(x, "ins", false);
@@ -201,6 +210,23 @@ mod tests {
         load_into(&v, &mut s3);
         load_groups(&v, &mut g3);
         assert_eq!(saved(&s3, &g3, &m2), v, "reads back the same");
+    }
+
+    /// Checks that the last known name of a flow comes back with it, and that an older file and a strip with no flow have none.
+    #[test]
+    fn label_comes_back_with_its_flow() {
+        let (mut s, mut g) = (vec![Strip::new(); 3], vec![Group::new(); 2]);
+        s[1].flow = "98662b79-7725-43e2-85b0-976346d9f229".into();
+        s[1].label = "REAPER TR 3".into();
+        g[0].flow = "wbs-arena-mix".into();
+        g[0].label = "ARENA MASTER".into();
+        let v = saved(&s, &g, &[AUX_MASTER0; 4]);
+        let (mut s2, mut g2) = (vec![Strip::new(); 3], vec![Group::new(); 2]);
+        load_into(&v, &mut s2);
+        load_groups(&v, &mut g2);
+        assert_eq!((s2[1].label.as_str(), g2[0].label.as_str()), ("REAPER TR 3", "ARENA MASTER"));
+        load_into(&json!({"channels": [{"label": "X"}, {"flow": "a"}]}), &mut s2);
+        assert_eq!((s2[0].label.as_str(), s2[1].label.as_str()), ("", ""));
     }
 
     /// Checks that each default of the save is the default of the load: a strip and a group with no keys read as new.
