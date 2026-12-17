@@ -1,0 +1,23 @@
+{
+  "modules": [
+    {
+      "model": "M470F",
+      "name": "Fader Module",
+      "does": "ONE CONSOLE CHANNEL: ON, PAN, FADER, METER",
+      "view": "faders",
+      "archive": null,
+      "from": "M470",
+      "core": { "repo": "WardBeckSystems/Faders.WBSps.ca", "path": "rust/src", "crate": "wbs-faders" },
+      "engine": { "plugin": "faders", "device": "ch*" },
+      "io": { "in": "audio", "out": "audio" },
+      "guide": [
+        "PICK the source at the top screen.",
+        "PUSH CH ON. The key lights.",
+        "SET the fader to 15 for unity.",
+        "TURN PAN to place it left or right.",
+        "PUSH ROUTE to pick its buses.",
+        "WATCH the meter move with the sound."
+      ]
+    }
+  ]
+}
