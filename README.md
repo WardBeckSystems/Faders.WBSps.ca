@@ -94,7 +94,7 @@ Open the XTM at [#faders](https://xtm.wbsps.ca/#faders), [#fadersroute](https://
 
 **M470G GCA Master Module**
 
-1. PUSH GCA on a channel. Its key lights.
+1. PUSH GCA – once at an M470F.
 2. WATCH its number light on this module.
 3. PUSH ON until the key lights.
 4. PUSH the fader twice, fast, for unity.

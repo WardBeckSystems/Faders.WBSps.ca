@@ -86,7 +86,7 @@
       "engine": { "plugin": "faders", "device": "gca*" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
-        "PUSH GCA on a channel. Its key lights.",
+        "PUSH GCA – once at an M470F.",
         "WATCH its number light on this module.",
         "PUSH ON until the key lights.",
         "PUSH the fader twice, fast, for unity.",
