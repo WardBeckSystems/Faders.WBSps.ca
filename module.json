@@ -13,7 +13,7 @@
       "guide": [
         "PICK the source at the top screen.",
         "PUSH CH ON. The key lights.",
-        "SET the fader to 15 for unity.",
+        "PUSH the fader twice, fast, for unity.",
         "TURN PAN to place it left or right.",
         "PUSH ROUTE to pick its buses.",
         "WATCH the meter move with the sound."
@@ -32,7 +32,7 @@
       "guide": [
         "PICK the source at the screen.",
         "PUSH M1 and M2 for the masters.",
-        "PUSH 1 to 8 for the SUB buses.",
+        "PUSH 1 to 8 for the sub groups.",
         "TURN SENS to trim the input.",
         "PUSH ON beside AUX 1.",
         "TURN the AUX 1 knob for its level.",
@@ -53,7 +53,7 @@
         "PICK a source, or leave the SUB alone.",
         "PUSH ON. The key lights.",
         "PUSH M1 and M2 for the masters.",
-        "SET the fader to 15 for unity.",
+        "PUSH the fader twice, fast, for unity.",
         "TURN an AUX knob for its send.",
         "WATCH the meter move with the sound."
       ]
@@ -86,11 +86,12 @@
       "engine": null,
       "io": { "in": "data", "out": "data" },
       "guide": [
-        "PUSH GCA on the M470F of a channel.",
+        "PUSH GCA on a channel. Its key lights.",
         "WATCH its number light on this module.",
         "PUSH ON. The key lights.",
-        "MOVE the fader. Its channels get louder.",
-        "PUSH a lit number to take it off."
+        "PUSH the fader twice, fast, for unity.",
+        "PUSH a lit number to take it off.",
+        "LISTEN. The fader turns all its channels."
       ]
     }
   ]

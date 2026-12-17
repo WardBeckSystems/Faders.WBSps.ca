@@ -25,7 +25,7 @@ SUMMING has the sub-groups and the AUX masters. GCA has the group faders: push t
 the number of the GCA that you want. After GCA 8 the key goes back to none.
 
 A fader at 15 is at unity: the sound goes through as it is. A fader at 0 is 15 dB louder. A double-click on a fader puts
-it back to 15.
+it back to 15. The Ward-Beck.com look shows no numbers: there, unity is the line at REF.
 
 ## The channels
 
