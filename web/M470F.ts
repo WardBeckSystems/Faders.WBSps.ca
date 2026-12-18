@@ -83,7 +83,7 @@ function pick(c: FaderCh, cols = 8): string {
   const { attr, opts } = flowOptions('faders-ch', () => false, c.flow, { title: (f) => `${f.domain} · ${f.channels} ch · ${f.id}` });
   const lost = lostSource(c.flow, c.label, cols);
   const name = c.stereo ? `ST ${c.ch}` : chName(c.ch);
-  const title = faders.online ? lost.title && ` title="${esc(lost.title)}"` : ' disabled title="Start the Ward-Beck Audio Tap: it does the mixing"';
+  const title = faders.online ? lost.title && ` title="${esc(lost.title)}"` : ` disabled title="${NO_TAP_WHY}"`;
   return `<select class="ir-rx-pick mf-pick"${attr} data-mf-ch="${c.ch}" data-dm-cols="${cols}" data-dm-rows="2"${cols === 4 ? ' data-dm-split="chars"' : ''} aria-label="${esc(`${name} source`)}"${title}><option value="">${faders.online ? `${name} —` : 'no TAP'}</option>${lost.option}${opts}</select>`;
 }
 
@@ -91,8 +91,15 @@ function pick(c: FaderCh, cols = 8): string {
  *  the vertical VU in the .ca themes. The levels of the TAP move it (index.ts StripMeters). */
 const meterOf = (c: FaderCh, cls: string) => stripBars(c.stereo ? 2 : 1, cls) + stripVu();
 
-/** Gives CH ON, beside the knob on the FADER page (the M470R has none). */
-const chOn = (c: FaderCh) => `<button type="button" class="wr-chon${c.on ? ' lit' : ''}" data-mf-key="on" aria-pressed="${c.on}" title="CH ON"${faders.online ? '' : ' disabled'}><span>CH ON</span></button>`;
+/** Why a mixing key does nothing without the TAP (its title, so its description; the source picker says the same). */
+export const NO_TAP_WHY = 'Start the Ward-Beck Audio Tap: it does the mixing';
+
+/**
+ * Gives CH ON, beside the knob on the FADER page (the M470R has none). Named with its channel (XTM#174: 16 keys were
+ * all "CH ON"); without the TAP it is aria-disabled, not disabled, so Tab still reaches it and its title says why
+ * (index.ts ignores the press).
+ */
+const chOn = (c: FaderCh) => `<button type="button" class="wr-chon${c.on ? ' lit' : ''}" data-mf-key="on" aria-pressed="${c.on}" aria-label="CH ON, channel ${c.ch}" title="${faders.online ? `CH ON: channel ${c.ch} on or off` : NO_TAP_WHY}"${faders.online ? '' : ' aria-disabled="true"'}><span>CH ON</span></button>`;
 
 /** Gives the FADER page: the input selector, CH ON, SOLO, PAN · PUSH · PICK, the fader and the meter. */
 function faderPage(c: FaderCh): string {

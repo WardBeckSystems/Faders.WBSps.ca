@@ -33,7 +33,8 @@ import { placement } from '../../src/modules/venue/current';
 import { onState } from '../../src/state/statebase';
 import { faders, GROUPS, FADER_OFF, AUX_OFF, AUX_MAX, faderDb, faderPos, faderMark, type Group } from './faders';
 import { lostSource } from './lost-source';
-import { esc, pgPos, auxRot, MF_SCALE, key, wink, winkKey, winkRow, dB, insKey, insRx, auxSilk } from './M470F';
+import { esc, pgPos, auxRot, MF_SCALE, key, wink, winkKey, winkRow, dB, insKey, insRx, auxSilk, NO_TAP_WHY } from './M470F';
+import { announce } from '../../src/app/announce';
 
 /** The names of the sub-groups on their tapes, kept in this browser. */
 const names = tapeStore('xtm.summing');
@@ -78,7 +79,7 @@ export function m473Html(n: number): string {
         ${insKey(g, `INS SG ${n}`)}
       </div>
       ${pick(g)}
-      <div class="sg-on"><button type="button" class="wr-chon mf-on${g.on ? ' lit' : ''}" data-mf-key="on" aria-pressed="${g.on}" title="ON"${faders.online ? '' : ' disabled'}><span>ON</span></button></div>
+      <div class="sg-on"><button type="button" class="wr-chon mf-on${g.on ? ' lit' : ''}" data-mf-key="on" aria-pressed="${g.on}" aria-label="ON, group ${n}" title="${faders.online ? `ON: group ${n} on or off` : NO_TAP_WHY}"${faders.online ? '' : ' aria-disabled="true"'}><span>ON</span></button></div>
       <div class="mf-winks">${winkRow('M1', wink('data-mf-key="m1"', g.m1, 'MASTER 1 (left)', true), wink('data-mf-key="m2"', g.m2, 'MASTER 2 (right)', 'green'), 'M2')}</div>
       <div class="mf-fm sg-fm" data-strip-meter="${n}">
         <div class="pgf mf-pg"${pgCapAttr(names.col[String(n)])} style="--pos:${pgPos(g.level_db)}">${MF_SCALE}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
@@ -164,13 +165,17 @@ export class SummingView {
       if (nm) { e.stopPropagation(); editTape(nm, nm.dataset.amName ? auxNames : names, () => this.render(), 16); return; }
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mf-key]');
       const mod = b?.closest<HTMLElement>('[data-mf-mod]');
-      if (!b || !mod || !faders.online) return;
+      if (!b || !mod) return;
+      if (!faders.online) { if (b.dataset.mfKey === 'on') announce(`Group ${mod.dataset.mfMod}: no change. ${NO_TAP_WHY}`); return; }
       const am = /^am(\d)$/.exec(b.dataset.mfKey!);
       if (am) { const a = faders.s.aux_masters[+am[1] - 1]; faders.set({ aux_master: +am[1], on: !(a?.on ?? true) }); this.render(); return; }
       const n = +mod.dataset.mfMod!, k = b.dataset.mfKey!, g = faders.group(n);
       const pre = /^pre(\d)$/.exec(k), aon = /^aon(\d)$/.exec(k);
-      if (k === 'on' || k === 'm1' || k === 'm2') faders.set({ group: n, [k]: !g[k] });
-      else if (k === 'ins') faders.set({ group: n, ins: !g.ins });
+      if (k === 'on' || k === 'm1' || k === 'm2') {
+        const now = !g[k]; // set() changes g at once
+        faders.set({ group: n, [k]: now });
+        if (k === 'on') announce(`Group ${n} ${now ? 'on' : 'off'}`); // XTM#176: heard, not only seen
+      } else if (k === 'ins') faders.set({ group: n, ins: !g.ins });
       else if (aon) faders.set({ group: n, aux: +aon[1], on: g.aux[+aon[1] - 1].on === false });
       else if (pre) faders.set({ group: n, aux: +pre[1], pre: !g.aux[+pre[1] - 1].pre });
       this.render();

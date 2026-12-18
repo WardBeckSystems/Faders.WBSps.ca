@@ -20,7 +20,8 @@ import { shownFrames, isShown, onShown } from '../../src/modules/visible-loop';
 import { faders, CHANNELS, SUBS, faderDb, faderPos, FADER_OFF } from './faders';
 
 import { pushRot } from '../../src/modules/elma-knob';
-import { m470fHtml, setAuxPage, auxRot, sensRot, names, levelOf, pgPos, depthOf, panOf, pushOf, pullOf, placed, placedLive, tapeStack, setTapeStack, stackSource } from './M470F';
+import { announce } from '../../src/app/announce';
+import { m470fHtml, NO_TAP_WHY, setAuxPage, auxRot, sensRot, names, levelOf, pgPos, depthOf, panOf, pushOf, pullOf, placed, placedLive, tapeStack, setTapeStack, stackSource } from './M470F';
 import { placement, placementLive, onPlacement, type PlaceLink } from '../../src/modules/venue/current';
 import { onState } from '../../src/state/statebase';
 import { installPgDefs } from '../../src/modules/pg-fader';
@@ -185,12 +186,15 @@ export class FadersView {
         this.render();
         return;
       }
-      if (!faders.online) return;
+      if (!faders.online) { if (k === 'on') announce(`Channel ${n}: no change. ${NO_TAP_WHY}`); return; }
       // A wink key winks when it is pushed, through the draws that follow (render).
       if (b.classList.contains('mf-wink')) this.winked = { n, k, at: performance.now() };
       const sub = /^sub(\d)$/.exec(k), pre = /^pre(\d)$/.exec(k), aon = /^aon(\d)$/.exec(k);
-      if (k === 'on' || k === 'm1' || k === 'm2') faders.set({ ch: n, [k]: !c[k] });
-      else if (k === 'solo') faders.set({ ch: n, solo: !c.solo });
+      if (k === 'on' || k === 'm1' || k === 'm2') {
+        const now = !c[k]; // set() changes c at once
+        faders.set({ ch: n, [k]: now });
+        if (k === 'on') announce(`Channel ${n} ${now ? 'on' : 'off'}`); // XTM#176: heard, not only seen
+      } else if (k === 'solo') faders.set({ ch: n, solo: !c.solo });
       else if (k === 'ins') faders.set({ ch: n, ins: !c.ins });
       else if (sub) { const subs = Array.from({ length: SUBS }, (_, i) => !!c.subs[i]); subs[+sub[1] - 1] = !subs[+sub[1] - 1]; faders.set({ ch: n, subs }); }
       else if (aon) faders.set({ ch: n, aux: +aon[1], on: c.aux[+aon[1] - 1].on === false });
@@ -294,8 +298,11 @@ export class FadersView {
       let mod = this.eq.has(n) && CONSOLE_EQ_FACES[n - 1] ? `<div class="mf-eq-slot" data-mf-eq="${n}"></div>` : m470fHtml(n, this.routeRack !== this.route.has(n));
       mod = mod.replace(' data-rack-break="rack"', '');
       if (n > 1 && (n - 1) % row === 0) mod = mod.replace(/^<(\w+) /, '<$1 data-rack-break="rack" ');
+      // the row's CHANNELS module too (XTM#170: its sixteen dot-matrix bank keys, 140 elements, were built on each of the
+      // 16 banks, 15 of them hidden: +1,500 elements at launch)
+      const lead = bankOf(n - ((n - 1) % row)), banks = channelsHtml(lead, consoleViews(this.routeRack ? 'fadersroute' : 'faders'), per);
       return (this.drawn.has(bankOf(n)) ? mod : shellOf(mod))
-        + ((n % row === 0 || n === CHANNELS) ? GAP_HTML + channelsHtml(bankOf(n - ((n - 1) % row)), consoleViews(this.routeRack ? 'fadersroute' : 'faders'), per) : '');
+        + ((n % row === 0 || n === CHANNELS) ? GAP_HTML + (this.drawn.has(lead) ? banks : shellOf(banks)) : '');
     }).join('');
     // The same rack as the last time (the poll of a placement asks each second): build nothing (#66, a trace 2026-12-11:
     // the whole rack was built and fitted again at each poll, approx. 0.3 s each time).
@@ -339,7 +346,8 @@ export class FadersView {
     if (!this.el.classList.contains('rack-fitted')) return; // before the first fit no tab is known
     let more = false;
     this.el.querySelectorAll<HTMLElement>('[data-mf-shell]:not(.rack-spill)').forEach((m) => {
-      const b = bankOf(+m.dataset.mfMod!);
+      // a strip's panel, or a row's CHANNELS module (data-mf-bank: its first bank)
+      const b = m.dataset.mfMod ? bankOf(+m.dataset.mfMod) : +(m.dataset.mfBank ?? 0);
       if (!this.drawn.has(b)) { this.drawn.add(b); more = true; }
     });
     if (more) this.render();
