@@ -204,7 +204,7 @@ mod tests {
         m2[2].on = false;
         let v = saved(&s2, &g2, &m2);
         assert_eq!(v["channels"].as_array().unwrap().len(), 4, "no strips as new at the end: {v}");
-        assert_eq!(v["channels"][3]["aux"], json!([{}, {}, {"level_db": -6.0}, {}]), "the other sends keep their place");
+        assert_eq!(v["channels"][3]["aux"], json!([{}, {}, {"level_db": -6.0}, {}, {}, {}, {}, {}]), "the other sends keep their place");
         assert_eq!(v["channels"][1], json!({}));
         let (mut s3, mut g3) = (strips.clone(), groups.clone());
         load_into(&v, &mut s3);

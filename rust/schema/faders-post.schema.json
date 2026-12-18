@@ -143,7 +143,7 @@
           "minimum": 0.0
         },
         "aux": {
-          "description": "AUX 1 … 4.",
+          "description": "AUX 1 … 8.",
           "type": "integer",
           "format": "uint",
           "minimum": 0.0
@@ -223,7 +223,7 @@
           "minimum": 0.0
         },
         "aux": {
-          "description": "AUX 1 … 4.",
+          "description": "AUX 1 … 8.",
           "type": "integer",
           "format": "uint",
           "minimum": 0.0
@@ -244,14 +244,14 @@
       }
     },
     "AuxMasterSet": {
-      "description": "A change to one AUX master (M479): `aux_master` 1 … 4 and the keys that change. Why: the M479 face sends it.",
+      "description": "A change to one AUX master (M479): `aux_master` 1 … 8 and the keys that change. Why: the M479 face sends it.",
       "type": "object",
       "required": [
         "aux_master"
       ],
       "properties": {
         "aux_master": {
-          "description": "AUX 1 … 4.",
+          "description": "AUX 1 … 8.",
           "type": "integer",
           "format": "uint",
           "minimum": 0.0
