@@ -283,3 +283,16 @@ html.xtm-console-stacked #fadersStage .mf-fm > .mf-solo { position: static; }
 .sg-mod .sg-page > .sg-top, .sg-mod .sg-page > .mf-pick, .sg-mod .sg-page > .dm-name, .sg-mod .sg-page > .sg-on { margin-right: var(--sg-col); }
 .sg-mod .sg-on { display: flex; justify-content: center; }
 .sg-mod .sg-page > .dm-name { align-self: flex-start; width: calc(100% - var(--sg-col) - 4px); }
+
+/* The M470R's AUX rows (user, 2026-12-17: "Aux should be A1 A2 A3 A4 and make the knob larger", "the line on the silk
+   screen and a longer right line connecting towards the A"): a bigger knob, and a silk line from its right side to A n */
+.mf-route .mf-aux { grid-template-columns: minmax(0, 1fr) 34px minmax(34px, auto) minmax(0, 1fr); grid-template-rows: 34px; gap: 0 0; }
+.mf-route .mf-aux .mf-auxknob, .mf-route .mf-aux .mf-auxknob .wr-elma { width: 34px; height: 34px; }
+.mf-route .mf-aux .mf-lbl { display: flex; align-items: center; gap: 2px; padding-right: 4px; }
+.mf-route .mf-aux .mf-lbl::before { content: ''; flex: 1 0 14px; height: 0; border-top: 1.5px solid currentColor; opacity: 0.85; }
+.mf-route .mf-aux .mf-wink.mf-wink-key[data-mf-key^="pre"] { margin-right: 4px; }
+.mf-silk { z-index: 0; }
+.mf-silk path { fill: none !important; stroke: var(--wbs-ink, currentColor); stroke-width: 1.6; stroke-linecap: round; }
+.mf-silk .mf-silk-halo { stroke-width: 1.2; opacity: 0.8; }
+.mf-auxknob .wr-elma { position: relative; z-index: 1; }
+.mf-route .mf-aux .mf-silk { width: 150% !important; } /* the rows stand close: the silk tighter */

@@ -48,8 +48,17 @@ const knob = (c: FaderCh, k: string, v: number, min: number, max: number, rot: n
 
 /** Gives the position of the cap for a level (faders.ts faderPos). */
 export const pgPos = faderPos;
-/** Gives the knob angle of a SENS in dB, −135° … +135°. */
-export const sensRot = (v: number) => ((Math.max(SENS_MIN, Math.min(SENS_MAX, v)) - SENS_MIN) / (SENS_MAX - SENS_MIN)) * 270 - 135;
+/**
+ * The silk round an AUX level knob (user, 2026-12-17: "this needs the lines and the halo"): the halo, an arc from the
+ * bottom stop to the top one, eleven lines out from it (longer at the ends and the middle). `down`: a line from the
+ * foot of the knob down to its ON key ("and a vertical line towards the on switch"). Drawn in a 100-unit box about the
+ * knob (web-router.css .wr-panlaw), stroked (faders.css .mf-silk).
+ */
+export const auxSilk = (down = false) => `<svg class="wr-panlaw mf-silk" viewBox="-50 -50 100 100" aria-hidden="true"><path class="mf-silk-halo" d="M-23.3 23.3A33 33 0 1 1 23.3 23.3"/><path d="M-24.7 24.7L-30.4 30.4M-34.7 11.3L-39.0 12.7M-36.1 -5.7L-40.5 -6.4M-29.5 -21.5L-33.2 -24.1M-16.6 -32.5L-18.6 -36.5M0.0 -35.0L0.0 -43.0M16.6 -32.5L18.6 -36.5M29.5 -21.5L33.2 -24.1M36.1 -5.7L40.5 -6.4M34.7 11.3L39.0 12.7M24.7 24.7L30.4 30.4"/>${down ? '<path class="mf-silk-down" d="M0 44V74"/>' : ''}</svg>`;
+/** The turns of the SENS pot, end to end (user, 2026-12-17: "this should be a 5 turn pot"). */
+export const SENS_TURNS = 5;
+/** Gives the knob angle of a SENS in dB: five whole turns from the bottom stop, its pointer at the top at both ends. */
+export const sensRot = (v: number) => ((Math.max(SENS_MIN, Math.min(SENS_MAX, v)) - SENS_MIN) / (SENS_MAX - SENS_MIN)) * 360 * SENS_TURNS;
 /** Gives the knob angle of an AUX level in dB, −135° … +135°. */
 export const auxRot = (v: number) => ((Math.max(AUX_OFF, Math.min(AUX_MAX, v)) - AUX_OFF) / (AUX_MAX - AUX_OFF)) * 270 - 135;
 /**
@@ -124,9 +133,9 @@ function routePage(c: FaderCh): string {
   const aux = c.aux.map((a, i) => `<div class="mf-aux">
       ${winkKey(`data-mf-key="aon${i + 1}"`, a.on !== false, 'green', 'ON', `AUX ${i + 1} ON`)}
       ${winkKey(`data-mf-key="pre${i + 1}"`, a.pre, 'amber', a.pre ? 'PRE' : 'PST', `AUX ${i + 1}: PRE (lit) before the fader, PST after it`)}
-      <div class="wr-pan mf-auxknob" style="--rot:${auxRot(a.level_db)}deg">${ELMA_GAIN}
+      <div class="wr-pan mf-auxknob" style="--rot:${auxRot(a.level_db)}deg">${auxSilk()}${ELMA_GAIN}
         <input type="range" class="wr-mix-pan" data-mf="aux${i + 1}" min="${AUX_OFF}" max="${AUX_MAX}" step="0.5" value="${a.level_db}" aria-label="${esc(`AUX ${i + 1} send`)}" title="${esc(`AUX ${i + 1} ${dB(a.level_db, AUX_OFF)}`)}"${faders.online ? '' : ' disabled'}></div>
-      <span class="mf-lbl">AUX ${i + 1}</span>
+      <span class="mf-lbl" title="AUX ${i + 1}">A${i + 1}</span>
     </div>`).join(''); // 1 2 3 4 from the top down (user, 2026-12-09: "the aux should be stack 1 2 3 4").
   return `<div class="mf-page mf-route-page">
     <!-- the channel's meter, vertical, right beside its routing (user, 2026-12-08) -->
@@ -144,7 +153,7 @@ function routePage(c: FaderCh): string {
     <div class="mf-sens-row">
     <div class="mf-sens">
       <div class="wr-pan mf-auxknob" style="--rot:${sensRot(c.sens_db ?? 0)}deg">${ELMA_GAIN}
-        <input type="range" class="wr-mix-pan" data-mf="sens" min="${SENS_MIN}" max="${SENS_MAX}" step="0.5" value="${c.sens_db ?? 0}" aria-label="${esc(`${c.ch} sensitivity`)}" title="${esc(`SENS ${(c.sens_db ?? 0) > 0 ? '+' : ''}${(c.sens_db ?? 0).toFixed(1)} dB (double-click: 0)`)}"${faders.online ? '' : ' disabled'}></div>
+        <input type="range" class="wr-mix-pan" data-mf="sens" data-turns="${SENS_TURNS}" min="${SENS_MIN}" max="${SENS_MAX}" step="0.5" value="${c.sens_db ?? 0}" aria-label="${esc(`${c.ch} sensitivity`)}" title="${esc(`SENS ${(c.sens_db ?? 0) > 0 ? '+' : ''}${(c.sens_db ?? 0).toFixed(1)} dB (double-click: 0)`)}"${faders.online ? '' : ' disabled'}></div>
       <span class="mf-lbl">SENS</span>
     </div>
     <!-- TRANSDUCER beside SENS (user, 2026-12-09: "beside the sens should be a button called Transducer, this should load the
