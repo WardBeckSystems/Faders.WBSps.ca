@@ -29,7 +29,7 @@
 //! - CH ON.
 //! - The assigns M1 (left) and M2 (right).
 //! - SUB 1 … 8, in pairs 1/2 … 7/8: odd = the left share, even = the right share, after the fader.
-//! - AUX 1 … 4: the strip summed to mono (stereo: (L+R)/2) × the send level (−60 = OFF … +10 dB), with its ON key
+//! - AUX 1 … 8: the strip summed to mono (stereo: (L+R)/2) × the send level (−60 = OFF … +10 dB), with its ON key
 //!   (as on the M520; off = silent). PRE is before the fader, but still × CH ON. Else the send is after the fader.
 //!
 //! ## The inserts
@@ -65,7 +65,7 @@
 //! ## The outputs
 //!
 //! Three transmitters: wbs-faders-master (2 ch, "FADERS MASTER"), wbs-faders-sub (8 ch, "FADERS SUB 1-8"),
-//! wbs-faders-aux (4 ch, "FADERS AUX 1-4"). Each gain moves on a 10 ms ramp, so that a fader move never clicks.
+//! wbs-faders-aux (8 ch, "FADERS AUX 1-8"). Each gain moves on a 10 ms ramp, so that a fader move never clicks.
 //!
 //! Each SUB and each AUX also has its own summing output. The rack makes it while a signal is routed to it (user,
 //! 2026-12-06: "these all need to go to a summing out", "all the S1- and Auxes should be created dynamically"):
@@ -84,7 +84,7 @@
 //!   output of the rack).
 //! - LEVEL (the range of the fader) and ON.
 //! - M1 / M2 onto the masters (folded to stereo: mono to both, 4.0 and 5.1 by the ITU fold, more by odd / even).
-//! - AUX 1 … 4 (its mono sum, PRE / POST, ON), as on a strip.
+//! - AUX 1 … 8 (its mono sum, PRE / POST, ON), as on a strip.
 //!
 //! Each sub-group has the two inserts of a strip, EQ then COMPRESSOR (`filt`, `comp`), on its folded stereo, before
 //! its LEVEL / ON go onto the masters and the auxes: SUB-GROUP 1 … 8 → EQ M462B.31 … M462B.38, COMPRESSOR
@@ -97,7 +97,7 @@
 //! "M473 SUB-GROUP n INSERT SEND"). The return is INS SG n of the ROUTER, wbs-router-ins-sg-<n> (1 ch goes to both
 //! sides; with more, the first two).
 //!
-//! The AUX MASTERS (M479; user, 2026-12-09: "aux 1234 need an M479 aux summing module"): AUX 1 … 4 each have a LEVEL
+//! The AUX MASTERS (M479; user, 2026-12-09: "aux 1234 need an M479 aux summing module"): AUX 1 … 8 each have a LEVEL
 //! (−60 off … +10 dB) and ON, after the sum, before the transmitters (wbs-faders-aux, wbs-faders-a<n>).
 //!
 //! The INTERCOM talks into AUX n through its matrix (COMS wbs-coms-aux<n>). The rack adds it before the M479 of the AUX.
@@ -172,6 +172,8 @@ pub fn stereo(_k: usize) -> bool {
 pub const FADER_RANGE: [f64; 2] = [-80.0, 15.0];
 /// The range of an AUX send and an AUX master, dB (the bottom is off). Why: POST, the save and `aux_gain` use it.
 pub const AUX_RANGE: [f64; 2] = [-60.0, 10.0];
+/// The AUX buses: eight (user, 2026-12-17: "we need to now make 8 auxiliaries"), each with its M479 master.
+pub const AUXES: usize = 8;
 /// The SENSITIVITY range, dB. Why: POST, the save and `sens_gain` clamp the trim to it.
 pub const SENS_RANGE: [f64; 2] = [-20.0, 20.0];
 /// The keys of the two inserts, in the order of the signal. Why: the API, the send names and the signal path use them.
@@ -187,13 +189,13 @@ const RATE: u32 = 48000;
 const RAMP_S: f64 = 0.01;
 /// The three transmitters: flow id, label, channels. Why: the worker writes them, and GET and the devices list them.
 pub const OUTS: [(&str, &str, usize); 3] =
-    [("wbs-faders-master", "FADERS MASTER", 2), ("wbs-faders-sub", "FADERS SUB 1-8", 8), ("wbs-faders-aux", "FADERS AUX 1-4", 4)];
+    [("wbs-faders-master", "FADERS MASTER", 2), ("wbs-faders-sub", "FADERS SUB 1-8", 8), ("wbs-faders-aux", "FADERS AUX 1-8", AUXES)];
 /// The number of SUB buses (SUB 1 … 8).
 pub const SUBS: usize = 8;
 /// The number of GCA masters (M470G; user, 2026-12-13: "there should be 8 GCA to start").
 pub const GCAS: usize = 8;
-/// The number of summing outputs that the rack makes on demand: SUB 1 … 8, then AUX 1 … 4.
-const DYN: usize = SUBS + 4;
+/// The number of summing outputs that the rack makes on demand: SUB 1 … 8, then AUX 1 … 8.
+const DYN: usize = SUBS + AUXES;
 /// Gives the flow id and the label of summing output `j`. Why: the worker makes it, and GET and the devices list it.
 fn dyn_out(j: usize) -> (String, String) {
     if j < SUBS { (format!("wbs-faders-s{}", j + 1), format!("FADERS SUB {}", j + 1)) } else { (format!("wbs-faders-a{}", j - SUBS + 1), format!("FADERS AUX {}", j - SUBS + 1)) }
@@ -219,8 +221,8 @@ fn dyn_wanted(strips: &[Strip], groups: &[Group]) -> [bool; DYN] {
     }
     w
 }
-/// The number of coefficients of a strip: master L, R, sub 1 … 8, aux 1 … 4.
-const NC: usize = 2 + SUBS + 4;
+/// The number of coefficients of a strip: master L, R, sub 1 … 8, aux 1 … 8.
+const NC: usize = 2 + SUBS + AUXES;
 /// The index of the coefficient of AUX 1.
 const AUX0: usize = 2 + SUBS;
 
@@ -281,8 +283,8 @@ pub struct Strip {
     pub subs: [bool; SUBS],
     /// The GCA the strip is on: 1 … 8, 0 for none (user, 2026-12-13: "this is assigning it to a GCA").
     pub gca: usize,
-    /// The sends to AUX 1 … 4.
-    pub aux: [Aux; 4],
+    /// The sends to AUX 1 … 8.
+    pub aux: [Aux; AUXES],
     /// The peak of each channel after the fader, for the meter.
     peak: Vec<f32>,
     /// The coefficients now (ramped to their targets).
@@ -316,7 +318,7 @@ impl Strip {
             m2: true,
             subs: [false; SUBS],
             gca: 0,
-            aux: [Aux { level_db: AUX_RANGE[0], pre: false, on: true }; 4],
+            aux: [Aux { level_db: AUX_RANGE[0], pre: false, on: true }; AUXES],
             peak: Vec::new(),
             g: [0.0; NC],
             gs: 1.0,
@@ -331,7 +333,7 @@ impl Strip {
         self.coefs_with(false)
     }
     /// Gives the coefficient of each bus: [0, 1] master L / R from the left / right shares, [2 … 9] sub 1 … 8,
-    /// [10 … 13] aux 1 … 4 (from the mono sum).
+    /// [10 … 17] aux 1 … 8 (from the mono sum).
     ///
     /// `any_solo`: a strip is soloed. Then a strip that is not soloed is muted on MASTER and SUB (solo in place). Its
     /// AUX sends stay.
@@ -388,8 +390,8 @@ pub struct Group {
     pub m1: bool,
     /// Assigned to MASTER 2 (right).
     pub m2: bool,
-    /// The sends to AUX 1 … 4.
-    pub aux: [Aux; 4],
+    /// The sends to AUX 1 … 8.
+    pub aux: [Aux; AUXES],
     /// The peak of each channel after the level, for the meter.
     peak: Vec<f32>,
     /// The coefficients now (ramped to their targets).
@@ -400,7 +402,7 @@ impl Group {
     /// Makes a sub-group with the defaults: no flow, 0 dB, ON, M1 and M2, EQ and COMPRESSOR in. Why: the rack starts so.
     pub fn new() -> Group {
         Group { flow: String::new(), label: String::new(), channels: 0, ins: [true; 2], point: false, ins_label: String::new(), level_db: 0.0, on: true, m1: true, m2: true,
-            aux: [Aux { level_db: AUX_RANGE[0], pre: false, on: true }; 4], peak: Vec::new(), g: [0.0; NC] }
+            aux: [Aux { level_db: AUX_RANGE[0], pre: false, on: true }; AUXES], peak: Vec::new(), g: [0.0; NC] }
     }
     /// Gives the gain after the level: the level × ON. Why: the bus coefficients and the meter use it.
     pub fn post(&self) -> f64 {
@@ -479,16 +481,16 @@ pub(crate) fn gca_gain(gcas: &[Gca; GCAS], s: &Strip) -> f64 {
 
 /// The state of the whole rack. Why: the API, the save, the inserts and the worker share it under one lock.
 struct Rack {
-    aux_masters: [AuxMaster; 4],
+    aux_masters: [AuxMaster; AUXES],
     /// The GCA masters (M470G).
     gcas: [Gca; GCAS],
     /// The gains of the AUX masters now (ramped).
-    aux_g: [f64; 4],
+    aux_g: [f64; AUXES],
     strips: Vec<Strip>,
     groups: Vec<Group>,
     bus_peak: [Vec<f32>; 3],
     outs: [Option<Arc<MxlFlow>>; 3],
-    /// The summing outputs that the rack made on demand (SUB 1 … 8, AUX 1 … 4).
+    /// The summing outputs that the rack made on demand (SUB 1 … 8, AUX 1 … 8).
     dyn_outs: [Option<Arc<MxlFlow>>; DYN],
     /// The insert sends of each strip (EQ, COMPRESSOR, INSERT), then of each sub-group (at STRIPS + g).
     sends: Vec<[Option<Arc<MxlFlow>>; W]>,
@@ -506,13 +508,13 @@ impl Rack {
     ///
     /// Why: `rack` starts with it, and the tests of the reply build their own rack with it.
     fn new() -> Rack {
-        Rack { aux_masters: [AUX_MASTER0; 4], gcas: [GCA0; GCAS], aux_g: [1.0; 4], strips: (0..STRIPS).map(|_| Strip::new()).collect(), groups: (0..GROUPS).map(|_| Group::new()).collect(), bus_peak: Default::default(), outs: Default::default(), dyn_outs: Default::default(), sends: (0..STRIPS + GROUPS).map(|_| Default::default()).collect(), error: String::new() }
+        Rack { aux_masters: [AUX_MASTER0; AUXES], gcas: [GCA0; GCAS], aux_g: [1.0; AUXES], strips: (0..STRIPS).map(|_| Strip::new()).collect(), groups: (0..GROUPS).map(|_| Group::new()).collect(), bus_peak: Default::default(), outs: Default::default(), dyn_outs: Default::default(), sends: (0..STRIPS + GROUPS).map(|_| Default::default()).collect(), error: String::new() }
     }
 }
 
 /// Which INTERCOM talk flows (wbs-coms-aux1 … 4) the worker reads now. Why: the signal path of the AUX lists only the
 /// talk that reaches the bus. The worker sets it; `status` gives it as `aux_masters[k].talk`.
-static TALK: [AtomicBool; 4] = [const { AtomicBool::new(false) }; 4];
+static TALK: [AtomicBool; AUXES] = [const { AtomicBool::new(false) }; AUXES];
 
 /// The revision of the flows and the inserts. Why: POST adds 1 at a change, and the worker then opens the new flows.
 static REV: AtomicU64 = AtomicU64::new(0);
@@ -532,7 +534,7 @@ pub fn status() -> Value {
 
 /// Gives the typed reply of rack `r` (types.rs). Why: `status` serves it as JSON, and the tests check its JSON.
 fn reply(r: &Rack) -> types::Faders {
-    let aux = |a: &[Aux; 4]| a.iter().map(|a| types::Aux { level_db: a.level_db, pre: a.pre, on: a.on }).collect::<Vec<_>>();
+    let aux = |a: &[Aux; AUXES]| a.iter().map(|a| types::Aux { level_db: a.level_db, pre: a.pre, on: a.on }).collect::<Vec<_>>();
     let channels = r
         .strips
         .iter()
@@ -580,7 +582,7 @@ fn reply(r: &Rack) -> types::Faders {
 }
 
 /// Gives the devices of the rack (GET /api/plugins): the 128 M470F channels, the eight M473 sub-groups, then the
-/// buses MASTER, SUB 1 … 8, AUX 1 … 4 (with its M479), then the eight M470G GCAs.
+/// buses MASTER, SUB 1 … 8, AUX 1 … 8 (with its M479), then the eight M470G GCAs.
 ///
 /// Why: the host lists each device of each plugin. It is fast: it only reads the rack under its lock.
 pub fn devices() -> Vec<wbs_plugin::Device> {
@@ -904,7 +906,7 @@ mod tests {
     use super::*;
     use crate::store::{load_groups, load_into};
 
-    /// Checks that the devices list has the 128 channels, the 8 sub-groups, then MASTER, SUB 1 … 8, AUX 1 … 4 and the 8 GCAs.
+    /// Checks that the devices list has the 128 channels, the 8 sub-groups, then MASTER, SUB 1 … 8, AUX 1 … 8 and the 8 GCAs.
     #[test]
     fn devices_channels_groups_buses() {
         let d = devices();
@@ -913,7 +915,7 @@ mod tests {
         want.extend((1..=GROUPS).map(|n| format!("sg{n}")));
         want.push("master".into());
         want.extend((1..=SUBS).map(|n| format!("sub{n}")));
-        want.extend((1..=4).map(|n| format!("aux{n}")));
+        want.extend((1..=AUXES).map(|n| format!("aux{n}")));
         want.extend((1..=GCAS).map(|n| format!("gca{n}")));
         assert_eq!(ids, want);
         assert!(d[..STRIPS].iter().all(|x| x.kind == "channel"));

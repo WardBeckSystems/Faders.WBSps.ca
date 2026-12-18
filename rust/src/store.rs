@@ -193,7 +193,7 @@ mod tests {
     #[test]
     fn saved_keeps_only_changes() {
         let (strips, groups) = (vec![Strip::new(); STRIPS], vec![Group::new(); GROUPS]);
-        let masters = [AUX_MASTER0; 4];
+        let masters = [AUX_MASTER0; crate::AUXES];
         assert_eq!(saved(&strips, &groups, &masters), json!({"channels": [], "aux_masters": [], "groups": []}), "a new rack saves nothing");
         let (mut s2, mut g2, mut m2) = (strips.clone(), groups.clone(), masters);
         s2[3].flow = "x".into();
@@ -220,7 +220,7 @@ mod tests {
         s[1].label = "REAPER TR 3".into();
         g[0].flow = "wbs-arena-mix".into();
         g[0].label = "ARENA MASTER".into();
-        let v = saved(&s, &g, &[AUX_MASTER0; 4]);
+        let v = saved(&s, &g, &[AUX_MASTER0; crate::AUXES]);
         let (mut s2, mut g2) = (vec![Strip::new(); 3], vec![Group::new(); 2]);
         load_into(&v, &mut s2);
         load_groups(&v, &mut g2);

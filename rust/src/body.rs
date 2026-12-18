@@ -86,7 +86,7 @@ pub struct ChSet {
 pub struct ChAuxSet {
     /// The channel number, 1 … 128.
     pub ch: usize,
-    /// AUX 1 … 4.
+    /// AUX 1 … 8.
     pub aux: usize,
     /// The send level, dB (−60 = OFF … +10).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -132,7 +132,7 @@ pub struct GroupSet {
 pub struct GroupAuxSet {
     /// The sub-group number, 1 … 8.
     pub group: usize,
-    /// AUX 1 … 4.
+    /// AUX 1 … 8.
     pub aux: usize,
     /// The send level, dB (−60 = OFF … +10).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -145,10 +145,10 @@ pub struct GroupAuxSet {
     pub on: Option<bool>,
 }
 
-/// A change to one AUX master (M479): `aux_master` 1 … 4 and the keys that change. Why: the M479 face sends it.
+/// A change to one AUX master (M479): `aux_master` 1 … 8 and the keys that change. Why: the M479 face sends it.
 #[derive(Serialize, JsonSchema, Debug, PartialEq, Clone, Default)]
 pub struct AuxMasterSet {
-    /// AUX 1 … 4.
+    /// AUX 1 … 8.
     pub aux_master: usize,
     /// The level, dB (−60 = OFF … +10).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -230,7 +230,7 @@ pub fn parse(d: &Map<String, Value>) -> Result<FadersPost, String> {
         let group = index(d, "group", GROUPS, "group must be 1 … 8")?;
         let flow = flow(d, &format!("sub-group {group}"), "own master or aux")?;
         if d.contains_key("aux") {
-            let aux = index(d, "aux", 4, "aux must be 1 … 4")?;
+            let aux = index(d, "aux", crate::AUXES, "aux must be 1 … 8")?;
             let (level_db, pre, on) = aux_set(d)?;
             return Ok(FadersPost::GroupAux(GroupAuxSet { group, aux, level_db, pre, on }));
         }
@@ -247,7 +247,7 @@ pub fn parse(d: &Map<String, Value>) -> Result<FadersPost, String> {
         }));
     }
     if d.contains_key("aux_master") {
-        let aux_master = index(d, "aux_master", 4, "aux_master must be 1 … 4")?;
+        let aux_master = index(d, "aux_master", crate::AUXES, "aux_master must be 1 … 8")?;
         return Ok(FadersPost::AuxMaster(AuxMasterSet { aux_master, level_db: num(d, "level_db", AUX_RANGE)?, on: switch(d, "on") }));
     }
     // a GCA master: `gca` without `ch` (with `ch`, `gca` puts the strip on a GCA)
@@ -258,7 +258,7 @@ pub fn parse(d: &Map<String, Value>) -> Result<FadersPost, String> {
     let ch = index(d, "ch", STRIPS, &format!("ch must be 1 … {STRIPS}"))?;
     let flow = flow(d, &format!("channel {ch}"), "own output")?;
     if d.contains_key("aux") {
-        let aux = index(d, "aux", 4, "aux must be 1 … 4")?;
+        let aux = index(d, "aux", crate::AUXES, "aux must be 1 … 8")?;
         let (level_db, pre, on) = aux_set(d)?;
         return Ok(FadersPost::ChAux(ChAuxSet { ch, aux, level_db, pre, on }));
     }

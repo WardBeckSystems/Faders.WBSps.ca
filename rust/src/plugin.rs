@@ -363,7 +363,7 @@ mod tests {
     /// A status with CH 1 (flow "in-1", CH ON, on MASTER 1 and 2, SUB 3) and the rest empty; eight sub-groups ON on
     /// both masters with no flow; four AUX masters ON. Why: the path tests change it from here.
     fn rack() -> serde_json::Value {
-        let aux = serde_json::json!(vec![serde_json::json!({"level_db": -60.0, "pre": false, "on": true}); 4]);
+        let aux = serde_json::json!(vec![serde_json::json!({"level_db": -60.0, "pre": false, "on": true}); 8]);
         let mut ch: Vec<serde_json::Value> = (1..=crate::STRIPS)
             .map(|n| serde_json::json!({"ch": n, "stereo": false, "flow": "", "on": true, "solo": false, "level_db": 0.0, "pan": 0.0, "m1": false, "m2": false, "subs": [false, false, false, false, false, false, false, false], "filt": false, "comp": false, "ins": false, "ins_label": "", "aux": aux}))
             .collect();
@@ -374,7 +374,7 @@ mod tests {
         let groups: Vec<serde_json::Value> = (1..=crate::GROUPS)
             .map(|n| serde_json::json!({"group": n, "flow": "", "on": true, "level_db": 0.0, "m1": true, "m2": true, "filt": false, "comp": false, "ins": false, "ins_label": "", "aux": aux}))
             .collect();
-        serde_json::json!({"channels": ch, "groups": groups, "aux_masters": vec![serde_json::json!({"level_db": 0.0, "on": true, "talk": false}); 4]})
+        serde_json::json!({"channels": ch, "groups": groups, "aux_masters": vec![serde_json::json!({"level_db": 0.0, "on": true, "talk": false}); 8]})
     }
 
     /// Gives the words of all the steps of a hop. Why: the tests look for names in them.

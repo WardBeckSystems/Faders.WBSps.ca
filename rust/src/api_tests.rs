@@ -143,8 +143,8 @@ fn parse_is_loose_and_errors() {
     assert!(SubsSet::Some([("8".to_string(), true)].into_iter().collect()).applied([false; SUBS])[7]);
     assert_eq!(p(json!({"ch": 0})).unwrap_err(), format!("ch must be 1 … {STRIPS}"));
     assert_eq!(p(json!({"group": 9})).unwrap_err(), "group must be 1 … 8");
-    assert_eq!(p(json!({"aux_master": 5})).unwrap_err(), "aux_master must be 1 … 4");
-    assert_eq!(p(json!({"ch": 1, "aux": 5})).unwrap_err(), "aux must be 1 … 4");
+    assert_eq!(p(json!({"aux_master": 9})).unwrap_err(), "aux_master must be 1 … 8");
+    assert_eq!(p(json!({"ch": 1, "aux": 9})).unwrap_err(), "aux must be 1 … 8");
     assert_eq!(p(json!({"ch": 1, "pan": "left"})).unwrap_err(), "pan must be a number (-1 … 1)");
     assert_eq!(p(json!({"ch": 1, "subs": {"9": true}})).unwrap_err(), "subs {n: bool}: n is 1 … 8");
     assert_eq!(p(json!({"ch": 1, "flow": "wbs-faders-master"})).unwrap_err(), "channel 1 cannot take the bucket's own output wbs-faders-master");
