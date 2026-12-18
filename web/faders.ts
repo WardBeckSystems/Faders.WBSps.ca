@@ -114,14 +114,14 @@ export const OWN = ['wbs-faders-master', 'wbs-faders-sub', 'wbs-faders-aux'];
 const freshCh = (ch: number): FaderCh => ({
   ch, stereo: false, flow: '', label: '', sens_db: 0, filt: true, comp: false, filt_module: '', comp_module: '', ins: false, ins_send: '', ins_ret: '', ins_label: '',
   level_db: 0, pan: 0, push: 0, pull: 0, on: true, solo: false, m1: true, m2: true,
-  subs: Array(SUBS).fill(false), gca: 0, aux: [0, 1, 2, 3].map(() => ({ level_db: AUX_OFF, pre: false, on: true })), dbfs: [],
+  subs: Array(SUBS).fill(false), gca: 0, aux: Array.from({ length: 8 }, () => 0).map(() => ({ level_db: AUX_OFF, pre: false, on: true })), dbfs: [],
 });
 /** Gives a bus without levels. */
 const freshBus = (flow: string): Bus => ({ flow, dbfs: [] });
 /** Gives sub-group `group` with the defaults of the TAP. */
 const freshGroup = (group: number): Group => ({
   group, sub: group, flow: '', label: '', channels: 0, filt: true, comp: true, filt_module: '', comp_module: '', ins: false, ins_send: '', ins_ret: '', ins_label: '',
-  level_db: 0, on: true, m1: true, m2: true, aux: [0, 1, 2, 3].map(() => ({ level_db: AUX_OFF, pre: false, on: true })), dbfs: [],
+  level_db: 0, on: true, m1: true, m2: true, aux: Array.from({ length: 8 }, () => 0).map(() => ({ level_db: AUX_OFF, pre: false, on: true })), dbfs: [],
 });
 
 /** The state of the console, its poll and its changes. Why: one client for all the racks of the console. */

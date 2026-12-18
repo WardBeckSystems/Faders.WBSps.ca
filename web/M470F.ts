@@ -55,6 +55,10 @@ export const pgPos = faderPos;
  * knob (web-router.css .wr-panlaw), stroked (faders.css .mf-silk).
  */
 export const auxSilk = (down = false) => `<svg class="wr-panlaw mf-silk" viewBox="-50 -50 100 100" aria-hidden="true"><path class="mf-silk-halo" d="M-23.3 23.3A33 33 0 1 1 23.3 23.3"/><path d="M-24.7 24.7L-30.4 30.4M-34.7 11.3L-39.0 12.7M-36.1 -5.7L-40.5 -6.4M-29.5 -21.5L-33.2 -24.1M-16.6 -32.5L-18.6 -36.5M0.0 -35.0L0.0 -43.0M16.6 -32.5L18.6 -36.5M29.5 -21.5L33.2 -24.1M36.1 -5.7L40.5 -6.4M34.7 11.3L39.0 12.7M24.7 24.7L30.4 30.4"/>${down ? '<path class="mf-silk-down" d="M0 44V74"/>' : ''}</svg>`;
+/** The AUX page the M470R strips show: 0 (A1-A4) or 1 (A5-A8), kept. */
+export let auxPage = (() => { try { return +(localStorage.getItem('xtm.faders.auxpage') ?? 0) === 1 ? 1 : 0; } catch { return 0; } })();
+/** Shows AUX page `p` on every strip. */
+export function setAuxPage(p: number): void { auxPage = p === 1 ? 1 : 0; try { localStorage.setItem('xtm.faders.auxpage', String(auxPage)); } catch { /* none */ } }
 /** The turns of the SENS pot, end to end (user, 2026-12-17: "this should be a 5 turn pot"). */
 export const SENS_TURNS = 5;
 /** Gives the knob angle of a SENS in dB: five whole turns from the bottom stop, its pointer at the top at both ends. */
@@ -130,13 +134,16 @@ function routePage(c: FaderCh): string {
   const sw = (i: number) => wink(`data-mf-key="sub${i + 1}"`, sub[i], `SUB ${i + 1}`);
   // The highest pair is at the top, as 3 · 4 above 1 · 2 on the M470A.
   const subs = Array.from({ length: SUBS / 2 }, (_, p) => SUBS / 2 - 1 - p).map((p) => winkRow(String(2 * p + 1), sw(2 * p), sw(2 * p + 1), String(2 * p + 2))).join('');
-  const aux = c.aux.map((a, i) => `<div class="mf-aux">
+  // Eight AUX on two pages of four (user, 2026-12-17: "8 auxiliaries"; four rows are all the strip holds): 1-4 or 5-8.
+  const p0 = auxPage * 4;
+  const pages = c.aux.length > 4 ? `<div class="mf-auxpage">${[0, 1].map((p) => `<button type="button" class="wbs-key mf-auxpage-key${p === auxPage ? ' active' : ''}" data-mf-auxpage="${p}" aria-pressed="${p === auxPage}" title="AUX ${p * 4 + 1}-${p * 4 + 4} on the strips">A${p * 4 + 1}-${p * 4 + 4}</button>`).join('')}</div>` : '';
+  const aux = pages + c.aux.slice(p0, p0 + 4).map((a, j) => { const i = p0 + j; return `<div class="mf-aux">
       ${winkKey(`data-mf-key="aon${i + 1}"`, a.on !== false, 'green', 'ON', `AUX ${i + 1} ON`)}
       ${winkKey(`data-mf-key="pre${i + 1}"`, a.pre, 'amber', a.pre ? 'PRE' : 'PST', `AUX ${i + 1}: PRE (lit) before the fader, PST after it`)}
       <div class="wr-pan mf-auxknob" style="--rot:${auxRot(a.level_db)}deg">${auxSilk()}${ELMA_GAIN}
         <input type="range" class="wr-mix-pan" data-mf="aux${i + 1}" min="${AUX_OFF}" max="${AUX_MAX}" step="0.5" value="${a.level_db}" aria-label="${esc(`AUX ${i + 1} send`)}" title="${esc(`AUX ${i + 1} ${dB(a.level_db, AUX_OFF)}`)}"${faders.online ? '' : ' disabled'}></div>
       <span class="mf-lbl" title="AUX ${i + 1}">A${i + 1}</span>
-    </div>`).join(''); // 1 2 3 4 from the top down (user, 2026-12-09: "the aux should be stack 1 2 3 4").
+    </div>`; }).join(''); // 1 2 3 4 from the top down (user, 2026-12-09: "the aux should be stack 1 2 3 4").
   return `<div class="mf-page mf-route-page">
     <!-- the channel's meter, vertical, right beside its routing (user, 2026-12-08) -->
     <div class="mf-route-top" data-strip-meter="${c.ch}">

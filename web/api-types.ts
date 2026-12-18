@@ -214,7 +214,7 @@ export type SubsSet = boolean[] | Record<string, boolean>;
 export interface ChAuxSet {
   /** The channel number, 1 … 128. */
   ch: number;
-  /** AUX 1 … 4. */
+  /** AUX 1 … 8. */
   aux: number;
   /** The send level, dB (−60 = OFF … +10). */
   level_db?: number;
@@ -247,7 +247,7 @@ export interface GroupSet {
 export interface GroupAuxSet {
   /** The sub-group number, 1 … 8. */
   group: number;
-  /** AUX 1 … 4. */
+  /** AUX 1 … 8. */
   aux: number;
   /** The send level, dB (−60 = OFF … +10). */
   level_db?: number;
@@ -257,9 +257,9 @@ export interface GroupAuxSet {
   on?: boolean;
 }
 
-/** A change to one AUX master (M479): `aux_master` 1 … 4 and the keys that change. Why: the M479 face sends it. */
+/** A change to one AUX master (M479): `aux_master` 1 … 8 and the keys that change. Why: the M479 face sends it. */
 export interface AuxMasterSet {
-  /** AUX 1 … 4. */
+  /** AUX 1 … 8. */
   aux_master: number;
   /** The level, dB (−60 = OFF … +10). */
   level_db?: number;

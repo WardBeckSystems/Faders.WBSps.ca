@@ -99,8 +99,9 @@ export function m473Html(n: number): string {
  *
  * Why: the AUX masters are after the sum (TAP: Faders.WBSps.ca/rust, /api/faders {aux_master}).
  */
-export function m479Html(): string {
-  const rows = [4, 3, 2, 1].map((n) => {
+/** `top`: the highest AUX of the module, AUX top … top − 3 from the top down: two M479s hold the eight (user, 2026-12-17: "8 auxiliaries"). */
+export function m479Html(top = 4): string {
+  const rows = [top, top - 1, top - 2, top - 3].map((n) => {
     const a = faders.s.aux_masters[n - 1] ?? { level_db: 0, on: true };
     return `<div class="sg-auxm">
       <div class="sg-auxvu" data-am-vu="${n - 1}">${squareVuSvg(undefined, 'crop')}</div>
@@ -111,10 +112,10 @@ export function m479Html(): string {
       ${maskingTape(auxNames, String(n), '', { cls: 'mf-name sg-auxtape', attrs: ` data-am-name="${n}"` })}
     </div>`;
   }).join('');
-  return `<section class="wbs-mod mf-mod sg-mod sg-m479${faders.online ? '' : ' ir-idle'}" data-mf-mod="m479" aria-label="M479 aux summing">
+  return `<section class="wbs-mod mf-mod sg-mod sg-m479${faders.online ? '' : ' ir-idle'}" data-mf-mod="m479${top > 4 ? '.2' : ''}" aria-label="M479 aux summing ${top - 3}-${top}">
     <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>M479</span></div>
     <div class="mf-page sg-auxms">${rows}</div>
-    <div class="wbs-mod-does">AUX SUMMING</div>
+    <div class="wbs-mod-does">AUX ${top - 3}-${top}</div>
   </section>`;
 }
 
@@ -222,7 +223,7 @@ export class SummingView {
       if (!done && mix && !faders.group(1).flow) faders.set({ group: 1, flow: mix });
     }
     // Only the modules that changed are drawn again (src/modules/rack-patch.ts).
-    patchRack(this.el, `<div class="wbs-bay mf-bay sg-bay">${Array.from({ length: GROUPS }, (_, i) => m473Html(i + 1)).join('')}${m479Html()}</div>`);
+    patchRack(this.el, `<div class="wbs-bay mf-bay sg-bay">${Array.from({ length: GROUPS }, (_, i) => m473Html(i + 1)).join('')}${m479Html(4)}${m479Html(8)}</div>`);
     this.stamp = -1;
     this.meters.bind(this.el);
   }

@@ -20,7 +20,7 @@ import { shownFrames, isShown, onShown } from '../../src/modules/visible-loop';
 import { faders, CHANNELS, SUBS, faderDb, faderPos, FADER_OFF } from './faders';
 
 import { pushRot } from '../../src/modules/elma-knob';
-import { m470fHtml, auxRot, sensRot, names, levelOf, pgPos, depthOf, panOf, pushOf, pullOf, placed, placedLive, tapeStack, setTapeStack, stackSource } from './M470F';
+import { m470fHtml, setAuxPage, auxRot, sensRot, names, levelOf, pgPos, depthOf, panOf, pushOf, pullOf, placed, placedLive, tapeStack, setTapeStack, stackSource } from './M470F';
 import { placement, placementLive, onPlacement, type PlaceLink } from '../../src/modules/venue/current';
 import { onState } from '../../src/state/statebase';
 import { installPgDefs } from '../../src/modules/pg-fader';
@@ -152,6 +152,9 @@ export class FadersView {
       // A strip of an old tape: back to that source (its tape comes back to the top: stackSource).
       const back = (e.target as HTMLElement).closest<HTMLElement>('[data-mf-back]');
       if (back) { e.stopPropagation(); if (faders.online) faders.set({ ch: +back.dataset.mfBack!, flow: back.dataset.mfBackFlow ?? '' }); return; }
+      // AUX 1-4 / 5-8 on every strip
+      const ap = (e.target as HTMLElement).closest<HTMLElement>('[data-mf-auxpage]');
+      if (ap) { e.stopPropagation(); setAuxPage(+ap.dataset.mfAuxpage!); this.render(); return; }
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mf-key]');
       const mod = b?.closest<HTMLElement>('[data-mf-mod]');
       if (!b || !mod) return;
