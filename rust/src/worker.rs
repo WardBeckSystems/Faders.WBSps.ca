@@ -150,6 +150,16 @@ fn ensure_outs() -> [Arc<MxlFlow>; 3] {
     })
 }
 
+/// Gives the frames to mix in this block: what the clock input gives (wbs_rackio lead.rs), but no more than keeps
+/// the outputs within `HOLD_MS` (40 ms) of the clock's `now_m` (`ClockedWriter::room`). The rest waits in the input.
+///
+/// Why: an input that came in a burst (a writer that rests 20 ms on silence) put the head of the outputs more than
+/// 50 ms ahead of the clock; the flow set it back, 9 … 20 ms behind where it was, and every intercom reader of
+/// FADERS AUX 1 … 4 held each time (Tap #62: 114 holds overnight).
+fn block_frames(lead: &mut wbs_rackio::lead::Lead, clock: &wbs_mxl::ClockedWriter, avail: &[Option<usize>], now_m: u64, now: Instant) -> usize {
+    lead.frames(avail, MAX_BLOCK.min(clock.room(now_m, RATE)), now)
+}
+
 /// Runs the rack: it opens the inputs and the returns, reads a block, mixes the strips and the sub-groups, and writes
 /// the buses. It never returns.
 ///
@@ -165,6 +175,9 @@ pub(crate) fn worker() {
     let mut rets: Vec<In> = (0..(STRIPS + GROUPS) * W).map(|_| In::new("")).collect();
     let mut tries = Instant::now() - Duration::from_secs(10);
     let mut lead = wbs_rackio::lead::Lead::new(RATE, Instant::now());
+    // The place of each block in the outputs, on the TAI media clock. Why: every output, send and summing output of
+    // the bucket gets the block at the same place, and no place goes back (Tap #62).
+    let mut clock = wbs_mxl::ClockedWriter::default();
     let step = 1.0 - (-1.0 / (RAMP_S * RATE as f64)).exp();
     let outs = ensure_outs();
     // Talk into the AUX buses from the matrix of the INTERCOM (user, 2026-12-09: "I would like to be able to talk to
@@ -305,7 +318,8 @@ pub(crate) fn worker() {
         // open input: channel 1 can be the EQ of our own sub-group, and then the bucket waited for itself (2026-12-16).
         let avail: Vec<Option<usize>> = ins.iter_mut().map(|i| if i.r.is_some() { Some(i.avail()) } else { None }).collect();
         let was = lead.at();
-        let n = lead.frames(&avail, MAX_BLOCK, Instant::now());
+        let now_m = wbs_mxl::media_now(RATE);
+        let n = block_frames(&mut lead, &clock, &avail, now_m, Instant::now());
         if let Some(i) = lead.at().filter(|_| lead.at() != was) {
             ins[i].keep(n);
         }
@@ -313,6 +327,7 @@ pub(crate) fn worker() {
             std::thread::sleep(if pace.resting(Instant::now()) { MIXER_REST } else { Duration::from_millis(5) });
             continue;
         }
+        let at = clock.place(now_m, n, RATE);
         let blocks: Vec<Vec<Vec<f64>>> = ins
             .iter_mut()
             .map(|i| {
@@ -374,7 +389,7 @@ pub(crate) fn worker() {
                         continue;
                     }
                     let Some(f) = &sends[k][wh] else { continue };
-                    wbs_mxl::write_planar(f, &sig);
+                    wbs_mxl::write_planar_at(f, at, &sig);
                     let x = &mut rets[k * W + wh];
                     if x.alive() {
                         let a = x.avail().min(n);
@@ -443,7 +458,7 @@ pub(crate) fn worker() {
                         continue;
                     }
                     let Some(f) = &sends[STRIPS + gi][wh] else { continue };
-                    wbs_mxl::write_planar(f, &st);
+                    wbs_mxl::write_planar_at(f, at, &st);
                     let x = &mut rets[(STRIPS + gi) * W + wh];
                     if x.alive() {
                         let a = x.avail().min(n);
@@ -491,7 +506,7 @@ pub(crate) fn worker() {
         // Sound in a strip, a sub-group or out on a bus keeps the short pace (the talk and the returns end on a bus).
         let heard = blocks.iter().any(|b| loud64(b)) || buses.iter().any(|b| loud64(b));
         for (f, b) in outs.iter().zip(&buses) {
-            wbs_mxl::write_planar(f, b);
+            wbs_mxl::write_planar_at(f, at, b);
         }
         // Each SUB and AUX on its own summing output, while a signal is routed to it.
         sync_dyn_outs();
@@ -499,17 +514,50 @@ pub(crate) fn worker() {
         for (j, f) in dyn_outs.iter().enumerate() {
             if let Some(f) = f {
                 let ch = if j < SUBS { &buses[1][j] } else { &buses[2][j - SUBS] };
-                wbs_mxl::write_planar(f, std::slice::from_ref(ch));
+                wbs_mxl::write_planar_at(f, at, std::slice::from_ref(ch));
             }
         }
         std::thread::sleep(pace.after(heard, Instant::now()));
     }
 }
 
-/// The unit tests of the worker: the last known name of a flow.
+/// The unit tests of the worker: the last known name of a flow, and the place of each block.
 #[cfg(test)]
 mod tests {
-    use super::keep_name;
+    use super::{block_frames, keep_name, RATE};
+    use std::time::{Duration, Instant};
+
+    /// Replays the AUX input as it was measured on the live Tap (Tap #62): blocks each 20 ms, then each 60 ms, the
+    /// clock input giving its frames in bursts of up to 80 ms ahead of the clock. No block may go back from the end of
+    /// the one before, and none may end more than 40 ms ahead (the flow sets a head 50 ms ahead back to the clock).
+    #[test]
+    fn a_bursty_clock_input_never_sets_the_outputs_back() {
+        let t0 = Instant::now();
+        let mut lead = wbs_rackio::lead::Lead::new(RATE, t0);
+        let mut clock = wbs_mxl::ClockedWriter::default();
+        let mut now_m = 10_000_000_000u64;
+        let (mut have, mut ms, mut end) = (0usize, 0u64, None::<u64>);
+        // (ms since the block before, frames that came into the clock input meanwhile), as logged.
+        let steps = [(20, 960), (20, 960), (60, 3863), (60, 937), (20, 747), (20, 1005), (60, 2855), (20, 1053), (20, 3851), (60, 2964), (40, 94), (20, 1012), (60, 2851), (20, 848)];
+        // Start where the input is most behind (after its 4th step): its bursts then go 64 ms ahead of the first block.
+        for (k, &(dt, got)) in steps.iter().cycle().skip(5).take(20_000).enumerate() {
+            ms += dt;
+            now_m += dt * RATE as u64 / 1000;
+            // An input that gives more than real time for a while gives less later: over a cycle it is on the clock.
+            have += got;
+            let n = block_frames(&mut lead, &clock, &[Some(have)], now_m, t0 + Duration::from_millis(ms));
+            if n == 0 {
+                continue;
+            }
+            let at = clock.place(now_m, n, RATE);
+            if let Some(e) = end {
+                assert!(at >= e, "block {k} went back {} ms", (e - at) as f64 / 48.0);
+            }
+            assert!(at + n as u64 <= now_m + RATE as u64 * wbs_mxl::HOLD_MS / 1000, "block {k} more than 40 ms ahead");
+            end = Some(at + n as u64);
+            have -= n;
+        }
+    }
 
     /// Checks that a flow gives its name, and that an id, no name and the flow of an older pick leave the last one.
     #[test]
