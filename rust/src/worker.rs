@@ -11,6 +11,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use wbs_mxl::{engine, MxlFlow};
+use wbs_rackio::pace::{loud64, Pace, MIXER_REST};
 use wbs_rackio::{lock, peaks, Reader, MAX_BLOCK, MAX_CHANNELS, RING_S};
 
 /// Puts the name `now` of the flow `src` in `label`, when the strip or sub-group still has that flow. A flow with no name
@@ -171,6 +172,9 @@ pub(crate) fn worker() {
     // before its M479.
     let mut talk: Vec<In> = (1..=4).map(|a| In::new(&format!("wbs-coms-aux{a}"))).collect();
     let mut talk_try = Instant::now() - Duration::from_secs(10);
+    // The pace: 2 ms while sound comes in or goes out, 20 ms once all was silent for 4 s (Ward-Beck-Audio-Tap#38).
+    // Why: with nothing routed the bucket mixed silence 450 times a second, 11 % of one core on an idle Tap.
+    let mut pace = Pace::new(Instant::now(), Duration::from_millis(2), MIXER_REST);
     loop {
         // Asleep (#36: nothing needs the Tap): wait here. Then start from now, with each input at its head.
         if wbs_rackio::demand::wait_awake() {
@@ -196,6 +200,7 @@ pub(crate) fn worker() {
         let now_rev = REV.load(Ordering::Acquire);
         if now_rev != rev {
             rev = now_rev;
+            pace.wake(Instant::now()); // a change by the user runs at the short pace at once
             // The inputs of the strips, then of the sub-groups (at STRIPS + g).
             let want: Vec<String> = { let r = lock(rack()); r.strips.iter().map(|s| s.flow.clone()).chain(r.groups.iter().map(|g| g.flow.clone())).collect() };
             if ins.len() != want.len() {
@@ -305,7 +310,7 @@ pub(crate) fn worker() {
             ins[i].keep(n);
         }
         if n == 0 {
-            std::thread::sleep(Duration::from_millis(5));
+            std::thread::sleep(if pace.resting(Instant::now()) { MIXER_REST } else { Duration::from_millis(5) });
             continue;
         }
         let blocks: Vec<Vec<Vec<f64>>> = ins
@@ -396,15 +401,25 @@ pub(crate) fn worker() {
             for (gi, blk) in blocks.iter().skip(STRIPS).enumerate() {
                 let Some(g) = groups.get_mut(gi) else { continue };
                 let t = g.coefs();
-                let mut c = vec![[0.0; NC]; n];
-                let mut x = g.g;
-                for row in c.iter_mut() {
-                    for j in 0..NC {
-                        x[j] += (t[j] - x[j]) * step;
+                // The gains ramp to their targets. Why skip work: eight groups ramped 18 gains and summed onto every bus
+                // over every frame of silence, most of an idle bucket's cost (Tap #38). Settled gains (within 1e-9:
+                // the ramp only nears its target) need no ramp, and a silent block adds nothing (`apply` below).
+                let settled = g.g.iter().zip(&t).all(|(x, y)| (x - y).abs() < 1e-9);
+                let ramp: Option<Vec<[f64; NC]>> = if settled {
+                    g.g = t;
+                    None
+                } else {
+                    let mut c = vec![[0.0; NC]; n];
+                    let mut x = g.g;
+                    for row in c.iter_mut() {
+                        for j in 0..NC {
+                            x[j] += (t[j] - x[j]) * step;
+                        }
+                        *row = x;
                     }
-                    *row = x;
-                }
-                g.g = x;
+                    g.g = x;
+                    Some(c)
+                };
                 let sub = buses[1][gi].clone();
                 let f = g.post();
                 let (l, rr) = if blk.is_empty() {
@@ -442,7 +457,10 @@ pub(crate) fn worker() {
                         st = (0..2).map(|c| b.get(c).unwrap_or(&b[0]).clone()).collect();
                     }
                 }
-                apply(&st[0], &st[1], &c, &mut buses);
+                if loud64(&st) {
+                    let c = ramp.unwrap_or_else(|| vec![t; n]);
+                    apply(&st[0], &st[1], &c, &mut buses);
+                }
             }
             // The talk of the INTERCOM into each AUX (before its master).
             for (a, t) in talk.iter_mut().enumerate() {
@@ -470,6 +488,8 @@ pub(crate) fn worker() {
                 peaks(&f, &mut bus_peak[i]);
             }
         }
+        // Sound in a strip, a sub-group or out on a bus keeps the short pace (the talk and the returns end on a bus).
+        let heard = blocks.iter().any(|b| loud64(b)) || buses.iter().any(|b| loud64(b));
         for (f, b) in outs.iter().zip(&buses) {
             wbs_mxl::write_planar(f, b);
         }
@@ -482,7 +502,7 @@ pub(crate) fn worker() {
                 wbs_mxl::write_planar(f, std::slice::from_ref(ch));
             }
         }
-        std::thread::sleep(Duration::from_millis(2));
+        std::thread::sleep(pace.after(heard, Instant::now()));
     }
 }
 
