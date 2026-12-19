@@ -72,8 +72,8 @@ Open the XTM at [#faders](https://xtm.wbsps.ca/#faders), [#fadersroute](https://
 2. PUSH M1 and M2 until both keys light.
 3. PUSH 1 to 8 for the sub groups.
 4. TURN SENS to trim the input.
-5. PUSH ON beside AUX 1 until it lights.
-6. TURN the AUX 1 knob for its level.
+5. PUSH ON beside A1 until it lights.
+6. TURN the A1 knob for its level.
 7. WATCH the meter move with the sound.
 
 **M473 Submaster Module**
@@ -98,8 +98,7 @@ Open the XTM at [#faders](https://xtm.wbsps.ca/#faders), [#fadersroute](https://
 2. WATCH its number light on this module.
 3. PUSH ON until the key lights.
 4. PUSH the fader twice, fast, for unity.
-5. PUSH a lit number to take it off.
-6. LISTEN. The fader turns all its channels.
+5. LISTEN. The fader moves all its channels.
 <!-- /made:use -->
 
 Start with the M470F: it makes the first sound. Then push ROUTE on it for the M470R, where the channel gets its buses.
@@ -277,7 +276,7 @@ All of them, with their values now: `GET /api/params`.
 Crate [`wbs-faders`](https://github.com/WardBeckSystems/M470F-Faders.WBSps.ca/tree/main/rust/src)
 
 <details>
-<summary>71 public items</summary>
+<summary>72 public items</summary>
 
 | Public item | What it does |
 |---|---|
@@ -315,7 +314,7 @@ Crate [`wbs-faders`](https://github.com/WardBeckSystems/M470F-Faders.WBSps.ca/tr
 | `struct ChAuxSet` (`body`) | A change to one AUX send of a strip: `ch`, `aux` and the keys that change. |
 | `struct GroupSet` (`body`) | A change to one M473 sub-group: `group` and the keys that change. |
 | `struct GroupAuxSet` (`body`) | A change to one AUX send of a sub-group: `group`, `aux` and the keys that change. |
-| `struct AuxMasterSet` (`body`) | A change to one AUX master (M479): `aux_master` 1 … 4 and the keys that change. |
+| `struct AuxMasterSet` (`body`) | A change to one AUX master (M479): `aux_master` 1 … 8 and the keys that change. |
 | `struct GcaSet` (`body`) | A change to one GCA master (M470G): `gca` 1 … 8 and the keys that change. |
 | `enum FadersPost` (`body`) | The POST /api/faders body: one strip, one send of a strip, one sub-group, one send of a sub-group or one AUX master. |
 | `fn parse(d: &Map<String, Value>) -> Result<FadersPost, String>` (`body`) | Reads a POST /api/faders body into its typed form, with the errors that `post` gives. |
@@ -326,6 +325,7 @@ Crate [`wbs-faders`](https://github.com/WardBeckSystems/M470F-Faders.WBSps.ca/tr
 | `fn stereo(_k: usize) -> bool` | Tells if strip `k` is stereo. |
 | `const FADER_RANGE: [f64; 2] = [-80.0, 15.0]` | The fader range as gain, dB: off at the bottom, +15 at the top. |
 | `const AUX_RANGE: [f64; 2] = [-60.0, 10.0]` | The range of an AUX send and an AUX master, dB (the bottom is off). |
+| `const AUXES: usize = 8` | The AUX buses: eight, each with its M479 master. |
 | `const SENS_RANGE: [f64; 2] = [-20.0, 20.0]` | The SENSITIVITY range, dB. |
 | `const INSERTS: [&str; 2] = ["filt", "comp"]` | The keys of the two inserts, in the order of the signal. |
 | `const OUTS: [(&str, &str, usize); 3] =` | The three transmitters: flow id, label, channels. |
@@ -337,7 +337,7 @@ Crate [`wbs-faders`](https://github.com/WardBeckSystems/M470F-Faders.WBSps.ca/tr
 | `fn new() -> Strip` (`Strip`) | Makes a strip with the defaults: no flow, 0 dB, pan centre, CH ON, M1 and M2, EQ in, COMPRESSOR out. |
 | `fn post(&self) -> f64` (`Strip`) | Gives the gain after the fader: the fader × CH ON. |
 | `fn coefs(&self) -> [f64; NC]` (`Strip`) | Gives the coefficient of each bus when no strip is soloed. |
-| `fn coefs_with(&self, any_solo: bool) -> [f64; NC]` (`Strip`) | Gives the coefficient of each bus: [0, 1] master L / R from the left / right shares, [2 … 9] sub 1 … 8, [10 … 13] aux 1 … 4 (from the mono sum). |
+| `fn coefs_with(&self, any_solo: bool) -> [f64; NC]` (`Strip`) | Gives the coefficient of each bus: [0, 1] master L / R from the left / right shares, [2 … 9] sub 1 … 8, [10 … 17] aux 1 … 8 (from the mono sum). |
 | `fn coefs_gca(&self, any_solo: bool, gca: f64) -> [f64; NC]` (`Strip`) | The same as `coefs_with`, with the gain `gca` of the strip's GCA master on the fader: MASTER, SUB and the post-fader sends follow it; the pre-fader sends do … |
 | `const GROUPS: usize = 8` | The number of sub-groups (M473): eight summing points. |
 | `struct Group` | The settings and the meter of one sub-group (one M473). |
@@ -349,7 +349,7 @@ Crate [`wbs-faders`](https://github.com/WardBeckSystems/M470F-Faders.WBSps.ca/tr
 | `struct Gca` | A GCA master (M470G): its level and ON, a gain on the fader of each strip assigned to it. |
 | `fn gain(&self) -> f64` (`Gca`) | Gives the gain of the GCA: the level × ON (−80 dB is off). |
 | `fn status() -> Value` | Gives the GET /api/faders reply: the channels, the groups, the AUX masters, the buses, the summing outputs and the error. |
-| `fn devices() -> Vec<wbs_plugin::Device>` | Gives the devices of the bucket (GET /api/plugins): the 128 M470F channels, the eight M473 sub-groups, then the buses MASTER, SUB 1 … 8, AUX 1 … 4 (with its … |
+| `fn devices() -> Vec<wbs_plugin::Device>` | Gives the devices of the bucket (GET /api/plugins): the 128 M470F channels, the eight M473 sub-groups, then the buses MASTER, SUB 1 … 8, AUX 1 … 8 (with its … |
 | `fn post(d: &Map<String, Value>) -> Result<Value, String>` | Applies POST /api/faders: one sub-group (`group`), one AUX master (`aux_master`), or one strip (`ch`) or one of its AUX sends (`ch` + `aux`). |
 | `fn start()` | Starts the bucket: it restores the saved settings, starts the worker thread, and wires the saved inserts again. |
 
@@ -358,14 +358,19 @@ Crate [`wbs-faders`](https://github.com/WardBeckSystems/M470F-Faders.WBSps.ca/tr
 ### Face
 
 <details>
-<summary>75 exports</summary>
+<summary>80 exports</summary>
 
 | Export | File | What it is |
 |---|---|---|
 | `const pgPos` | [web/M470F.ts](web/M470F.ts) | Gives the position of the cap for a level (faders.ts faderPos). |
-| `const sensRot` | [web/M470F.ts](web/M470F.ts) | Gives the knob angle of a SENS in dB, −135° … +135°. |
+| `const auxSilk` | [web/M470F.ts](web/M470F.ts) | The silk round an AUX level knob: the halo, an arc from the bottom stop to the top one, eleven lines out from it (longer at the ends and the middle). |
+| `const auxPage` | [web/M470F.ts](web/M470F.ts) | The AUX page the M470R strips show: 0 (A1-A4) or 1 (A5-A8), kept. |
+| `setAuxPage(p)` | [web/M470F.ts](web/M470F.ts) | Shows AUX page `p` on every strip. |
+| `const SENS_TURNS` | [web/M470F.ts](web/M470F.ts) | The turns of the SENS pot, end to end. |
+| `const sensRot` | [web/M470F.ts](web/M470F.ts) | Gives the knob angle of a SENS in dB: five whole turns from the bottom stop, its pointer at the top at both ends. |
 | `const auxRot` | [web/M470F.ts](web/M470F.ts) | Gives the knob angle of an AUX level in dB, −135° … +135°. |
 | `const MF_SCALE` | [web/M470F.ts](web/M470F.ts) | Gives the scale of the fader (its marks). |
+| `const NO_TAP_WHY` | [web/M470F.ts](web/M470F.ts) | Why a mixing key does nothing without the TAP (its title, so its description; the source picker says the same). |
 | `m470fHtml(n, route)` | [web/M470F.ts](web/M470F.ts) | Gives the HTML of the module of channel n: the M470F (FADER page) or, with `route`, the M470R (ROUTE page). |
 | `const groupEqId` | [web/console-inserts.ts](web/console-inserts.ts) | Gives the EQ id of sub-group `g`. |
 | `const groupCompId` | [web/console-inserts.ts](web/console-inserts.ts) | Gives the compressor id of sub-group `g`. |
@@ -429,7 +434,7 @@ Crate [`wbs-faders`](https://github.com/WardBeckSystems/M470F-Faders.WBSps.ca/tr
 | `const stripVu` | [web/strip-meter.ts](web/strip-meter.ts) | Gives the vertical VU. |
 | `class StripMeters` | [web/strip-meter.ts](web/strip-meter.ts) | The meters of each strip below a root, after a render: `[data-strip-meter="<key>"]` holds `.strip-bars` and `.strip-vu`. |
 | `m473Html(n)` | [web/summing.ts](web/summing.ts) | Gives the HTML of the M473 of sub-group n. |
-| `m479Html()` | [web/summing.ts](web/summing.ts) | Gives the HTML of the M479: AUX 4 … 1, each with a square VU above its ON and LEVEL, the printed name, then a masking tape for its name. |
+| `m479Html(top)` | [web/summing.ts](web/summing.ts) | `top`: the highest AUX of the module, AUX top … top − 3 from the top down: two M479s hold the eight. |
 | `class SummingView` | [web/summing.ts](web/summing.ts) | The SUMMING bucket view. |
 | `const names` | [web/tape-stack.ts](web/tape-stack.ts) | The names of the channels on their tapes, kept in this browser (both FADERS buckets share them). |
 | `const STACK_MAX` | [web/tape-stack.ts](web/tape-stack.ts) | The maximum number of tapes kept below the top tape. |
@@ -440,9 +445,9 @@ Crate [`wbs-faders`](https://github.com/WardBeckSystems/M470F-Faders.WBSps.ca/tr
 
 </details>
 
-`data-*` handles (the code looks for them): `data-am-name`, `data-am-vu`, `data-ceq-ch`, `data-ceq-to`, `data-gca`, `data-gca-key`, `data-gca-mod`, `data-gca-off`, `data-ir-rx-screw`, `data-mf`, `data-mf-back`, `data-mf-back-flow`, `data-mf-ch`, `data-mf-eq`, `data-mf-eq-up`, `data-mf-insret`, `data-mf-key`, `data-mf-mod`, `data-mf-name`, `data-mf-shell`, `data-mic-step`, `data-mic-val`, `data-mtape`, `data-rack-across`, `data-sg-group`, `data-step`, `data-strip-meter`, `data-vu-w`, `data-wink-at`.
+`data-*` handles (the code looks for them): `data-am-name`, `data-am-vu`, `data-ceq-ch`, `data-ceq-to`, `data-gca`, `data-gca-key`, `data-gca-mod`, `data-gca-off`, `data-ir-rx-screw`, `data-mf`, `data-mf-auxpage`, `data-mf-back`, `data-mf-back-flow`, `data-mf-bank`, `data-mf-ch`, `data-mf-eq`, `data-mf-eq-up`, `data-mf-insret`, `data-mf-key`, `data-mf-mod`, `data-mf-name`, `data-mf-shell`, `data-mic-step`, `data-mic-val`, `data-mtape`, `data-rack-across`, `data-sg-group`, `data-step`, `data-strip-meter`, `data-vu-w`, `data-wink-at`.
 
-`data-*` marks (the face writes them; the XTM's shell or CSS reads them): `data-dm-cols`, `data-dm-rows`, `data-dm-split`, `data-gca-name`, `data-meter-ch`, `data-rack-break`, `data-sg-name`, `data-title`.
+`data-*` marks (the face writes them; the XTM's shell or CSS reads them): `data-dm-cols`, `data-dm-rows`, `data-dm-split`, `data-gca-name`, `data-meter-ch`, `data-rack-break`, `data-sg-name`, `data-title`, `data-turns`.
 <!-- /made:hooks -->
 
 ## Build with it
