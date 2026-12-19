@@ -75,11 +75,12 @@ export function m473Html(n: number): string {
       <!-- 2026-12-14: the screen 4 wide so the AUXes move up beside it, CH ON just above the fader (user: "this could be
            compacted to 4 wide as well so the aux knobs cab more up", "the CH on button should be above the fader") -->
       <div class="mf-auxes sg-auxes"><span class="sg-aux-hd">AUX</span>${aux}</div>
+      <!-- 2026-12-19: CH ON top left, INSERT beside it (user: "the ch on button needs to be top left and insert moves over") -->
       <div class="mf-foot-keys sg-top">
+        <div class="sg-on"><button type="button" class="wr-chon mf-on${g.on ? ' lit' : ''}" data-mf-key="on" aria-pressed="${g.on}" aria-label="ON, group ${n}" title="${faders.online ? `ON: group ${n} on or off` : NO_TAP_WHY}"${faders.online ? '' : ' aria-disabled="true"'}><span>ON</span></button></div>
         ${insKey(g, `INS SG ${n}`)}
       </div>
       ${pick(g)}
-      <div class="sg-on"><button type="button" class="wr-chon mf-on${g.on ? ' lit' : ''}" data-mf-key="on" aria-pressed="${g.on}" aria-label="ON, group ${n}" title="${faders.online ? `ON: group ${n} on or off` : NO_TAP_WHY}"${faders.online ? '' : ' aria-disabled="true"'}><span>ON</span></button></div>
       <div class="mf-winks">${winkRow('M1', wink('data-mf-key="m1"', g.m1, 'MASTER 1 (left)', true), wink('data-mf-key="m2"', g.m2, 'MASTER 2 (right)', 'green'), 'M2')}</div>
       <div class="mf-fm sg-fm" data-strip-meter="${n}">
         <div class="pgf mf-pg"${pgCapAttr(names.col[String(n)])} style="--pos:${pgPos(g.level_db)}">${MF_SCALE}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}

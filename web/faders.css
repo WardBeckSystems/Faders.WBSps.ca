@@ -282,6 +282,9 @@ html.xtm-console-stacked #fadersStage .mf-fm > .mf-solo { position: static; }
 .sg-mod .sg-page > .sg-auxes { position: absolute; top: 0; right: 0; z-index: 2; width: var(--sg-col); }
 .sg-mod .sg-page > .sg-top, .sg-mod .sg-page > .mf-pick, .sg-mod .sg-page > .dm-name, .sg-mod .sg-page > .sg-on { margin-right: var(--sg-col); }
 .sg-mod .sg-on { display: flex; justify-content: center; }
+/* CH ON top left, INSERT beside it (user, 2026-12-19: "the ch on button needs to be top left and insert moves over") */
+.sg-mod .sg-page > .sg-top { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
+.sg-mod .sg-top > .sg-on { flex: 0 0 auto; }
 .sg-mod .sg-page > .dm-name { align-self: flex-start; width: calc(100% - var(--sg-col) - 4px); }
 
 /* The M470R's AUX rows (user, 2026-12-17: "Aux should be A1 A2 A3 A4 and make the knob larger", "the line on the silk
