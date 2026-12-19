@@ -173,7 +173,7 @@ class FadersClient {
     }
     if (this.polls++ % 10 === 0) await this.pollReturns();
     // Draw again only when a value other than the meters (and the fader in the hand) changed.
-    const shape = JSON.stringify([[this.ret.ch, this.ret.sg].map((l) => l.map((r) => [r.inputs, r.channels > 0])),this.s.channels.map((c) => [c.flow, c.label, c.on, c.solo, c.filt, c.comp, c.ins, c.ins_label, c.m1, c.m2, c.subs, c.aux.map((a) => [a.pre, a.on])]),
+    const shape = JSON.stringify([[this.ret.ch, this.ret.sg].map((l) => l.map((r) => [r.inputs, r.channels > 0])),this.s.channels.map((c) => [c.flow, c.label, c.on, c.solo, c.filt, c.comp, c.ins, c.ins_label, c.m1, c.m2, c.subs, c.gca, c.aux.map((a) => [a.pre, a.on])]),
       this.s.groups.map((g) => [g.flow, g.label, g.channels, g.ins, g.ins_label, g.on, g.m1, g.m2, g.aux.map((a) => [a.pre, a.on])]), this.s.aux_masters.map((a) => a.on), this.s.error]);
     if (shape !== this.shape) { this.shape = shape; this.emit(); }
   }

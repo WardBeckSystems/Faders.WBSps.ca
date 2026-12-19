@@ -28,7 +28,9 @@ import { installPgDefs } from '../../src/modules/pg-fader';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
 import { micExtra, loadMics, anyMic } from './mic-panel';
 import { boardSource, openBoardOf } from '../../src/modules/board-parts';
-import { channelsHtml, channelsClick, consoleViews, bankOf, BANK, banksPerRow, GAP_HTML } from '../../src/modules/channels-bank';
+import { channelsHtml, channelsClick, consoleViews, bankOf, BANK, banksPerRow } from '../../src/modules/channels-bank';
+import { m526Html } from '../../Status.WBSps.ca/web/m526';
+import { m524aHtml, wireM524a } from '../../Status.WBSps.ca/web/m524a';
 
 /**
  * Gives the empty panel of a module: its own opening tag (classes, data-mf-mod, the rack break, the label), no inside.
@@ -292,6 +294,8 @@ export class FadersView {
     // others"): their strips, one blank, then one CHANNELS module for the row ("the grouping modules should follow …
     // with a space between"). Each row starts its own rack.
     const per = this.per, row = BANK * per;
+    const status = (first: number) => (this.routeRack ? m524aHtml(first) : m526Html(first));
+    if (this.routeRack) wireM524a();
     const mods = Array.from({ length: CHANNELS }, (_, i) => {
       // a strip turned to its EQ: a stand-in, filled with its EQ module once (eqMount); patchRack keeps it while it stays
       const n = i + 1;
@@ -302,7 +306,9 @@ export class FadersView {
       // 16 banks, 15 of them hidden: +1,500 elements at launch)
       const lead = bankOf(n - ((n - 1) % row)), banks = channelsHtml(lead, consoleViews(this.routeRack ? 'fadersroute' : 'faders'), per);
       return (this.drawn.has(bankOf(n)) ? mod : shellOf(mod))
-        + ((n % row === 0 || n === CHANNELS) ? GAP_HTML + (this.drawn.has(lead) ? banks : shellOf(banks)) : '');
+        // the blank before CHANNELS: the M526 CHANNEL STATUS on FADERS (user, 2026-12-19: "a channel status module called
+        // an M526"), the M524A COMPUTER STATUS on FADER ROUTE ("M524A should be a computer status module")
+        + ((n % row === 0 || n === CHANNELS) ? (this.drawn.has(lead) ? status(n - ((n - 1) % row)) : shellOf(status(n - ((n - 1) % row)))) + (this.drawn.has(lead) ? banks : shellOf(banks)) : '');
     }).join('');
     // The same rack as the last time (the poll of a placement asks each second): build nothing (#66, a trace 2026-12-11:
     // the whole rack was built and fitted again at each poll, approx. 0.3 s each time).
